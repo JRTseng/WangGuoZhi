@@ -9,6 +9,7 @@ import { BoardingScene } from './scenes/BoardingScene';
 import { BootScene } from './scenes/BootScene';
 import { CampaignScene } from './scenes/CampaignScene';
 import { ExpeditionScene } from './scenes/ExpeditionScene';
+import { DigScene } from './scenes/DigScene';
 import { FrisbeeScene } from './scenes/FrisbeeScene';
 import { GearScene } from './scenes/GearScene';
 import { LobbyScene } from './scenes/LobbyScene';
@@ -82,6 +83,7 @@ const game = new Phaser.Game({
     TrainingScene,
     BoardingScene,
     FrisbeeScene,
+    DigScene,
     GearScene,
     QuestScene,
     SigninScene,

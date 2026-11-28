@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { COLORS, rarityHex } from '../config';
 import { DOGS, type DogData } from '../data/dogs';
+import { wt } from '../data/worldText';
 import { DEFAULT_SKILL_LINES } from '../data/skillLines';
 import { boardingSlotCount } from '../logic/boarding';
-import { frisbeeReady } from '../logic/frisbee';
+import { MINIGAMES, minigamesReady, type MinigameId } from '../logic/minigames';
 import { busyDogIds } from '../logic/expedition';
 import { formatAmount } from '../logic/format';
 import type { Rect } from '../logic/layout';
@@ -90,6 +91,12 @@ export class TrainingScene extends Phaser.Scene {
   } | null = null;
   private boardingButton!: Rect;
   private minigameButton!: Rect;
+  /** 點「小遊戲」開的選單（T047）：有哪幾個小遊戲、各自今天還有沒有獎勵 */
+  private menu: {
+    layer: Phaser.GameObjects.Container;
+    games: ({ id: MinigameId; ready: boolean } & Rect)[];
+    close: Rect;
+  } | null = null;
   private boardingLabel!: Phaser.GameObjects.Text;
   private seenDogs: GameState['dogs'] | null = null;
   private sortLabel!: Phaser.GameObjects.Text;
@@ -109,6 +116,7 @@ export class TrainingScene extends Phaser.Scene {
 
   create(): void {
     this.feed = null;
+    this.menu = null;
     resetDebug(this);
     this.scrollY = 0;
     this.dragFrom = null;
@@ -130,21 +138,21 @@ export class TrainingScene extends Phaser.Scene {
     makeTapArea(bc, bb.width, bb.height);
     bc.on('pointerup', () => this.scene.start('BoardingScene'));
 
-    // 寄宿左邊：每日小遊戲（T022）；今天還沒玩就亮紅點
+    // 寄宿左邊：每日小遊戲（T022、T047）；點了開選單，還有小遊戲今天沒玩就亮紅點
     const mb = (this.minigameButton = { x: bb.x - 8 - 96, y: 6, width: 96, height: BAR - 12 });
     const mc = this.add.container(mb.x, mb.y).setDepth(51);
     const mg = this.add.graphics();
     mg.fillStyle(COLORS.button, 1);
     mg.fillRoundedRect(0, 0, mb.width, mb.height, 12);
     const dot = this.add.circle(mb.width - 4, 4, 7, 0xe0452b).setStrokeStyle(2, 0xffffff);
-    dot.setVisible(frisbeeReady(st, Date.now(), timeOptions()));
+    dot.setVisible(minigamesReady(st, Date.now(), timeOptions()) > 0);
     mc.add([
       mg,
       addText(this, mb.width / 2, mb.height / 2, '小遊戲 ›', 16, '#ffffff', true).setOrigin(0.5),
       dot,
     ]);
     makeTapArea(mc, mb.width, mb.height);
-    mc.on('pointerup', () => this.scene.start('FrisbeeScene'));
+    mc.on('pointerup', () => this.openMenu());
 
     this.ids = this.sortedIds(st);
     const l = (this.layout = trainingLayout(w, h, landscape, this.ids.length, BAR));
@@ -199,7 +207,9 @@ export class TrainingScene extends Phaser.Scene {
       p.worldY >= l.list.y && p.worldY <= l.list.y + l.list.height;
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       this.dragFrom =
-        !this.feed && inList(p) ? { x: p.worldX, y: p.worldY, scroll: this.scrollY } : null;
+        !this.feed && !this.menu && inList(p)
+          ? { x: p.worldX, y: p.worldY, scroll: this.scrollY }
+          : null;
       this.stopHold();
       if (this.dragFrom) this.startHold(p.worldX, p.worldY + this.scrollY);
     });
@@ -223,7 +233,7 @@ export class TrainingScene extends Phaser.Scene {
       this.tapAt(p.worldX, p.worldY + this.scrollY);
     });
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
-      if (!this.feed) this.scrollTo(this.scrollY + dy);
+      if (!this.feed && !this.menu) this.scrollTo(this.scrollY + dy);
     });
 
     // 寄宿中的狗經驗會自己漲：定時結算，有變才重畫
@@ -592,6 +602,97 @@ export class TrainingScene extends Phaser.Scene {
     this.publish();
   }
 
+  /** 小遊戲選單（T047）：一個小遊戲一張卡，點了就進去；今天還有獎勵的亮紅點 */
+  private openMenu(): void {
+    if (this.menu || this.feed) return;
+    this.stopHold();
+    const st = getState();
+    const now = Date.now();
+    const cardH = 78;
+    const { layer, box } = openModal(
+      this,
+      { width: 460, height: 126 + MINIGAMES.length * (cardH + 8) },
+      () => this.closeMenu(),
+    );
+    const cx = box.x + box.width / 2;
+    layer.add([
+      addText(this, cx, box.y + 14, '每日小遊戲', 20, COLORS.ink, true).setOrigin(0.5, 0),
+      addText(
+        this,
+        cx,
+        box.y + 42,
+        '每個小遊戲每天第一次玩有經驗，05:00 換日',
+        13,
+        COLORS.inkSoft,
+      ).setOrigin(0.5, 0),
+    ]);
+    const games = MINIGAMES.map((m, i) => {
+      const r: Rect = {
+        x: box.x + 16,
+        y: box.y + 68 + i * (cardH + 8),
+        width: box.width - 32,
+        height: cardH,
+      };
+      const ready = m.ready(st, now, timeOptions());
+      const g = this.add.graphics();
+      g.fillStyle(0xffffff, 1);
+      g.lineStyle(2, COLORS.cardBorder, 1);
+      g.fillRoundedRect(r.x, r.y, r.width, r.height, 12);
+      g.strokeRoundedRect(r.x, r.y, r.width, r.height, 12);
+      const go: Rect = { x: r.x + r.width - 96, y: r.y + 16, width: 84, height: 46 };
+      g.fillStyle(ready ? COLORS.harvest : COLORS.button, 1);
+      g.fillRoundedRect(go.x, go.y, go.width, go.height, 12);
+      const hit = this.add.container(r.x, r.y);
+      makeTapArea(hit, r.width, r.height);
+      hit.on('pointerup', () => this.scene.start(m.scene));
+      layer.add([
+        g,
+        addText(this, r.x + 14, r.y + 12, m.name, 18, COLORS.ink, true),
+        addText(this, r.x + 14, r.y + 38, wt(m.desc), 13, COLORS.inkSoft),
+        addText(
+          this,
+          r.x + 14,
+          r.y + 56,
+          ready ? '今天還沒玩，有獎勵' : '今天玩過了，再玩沒有獎勵',
+          12,
+          ready ? '#2f7d32' : '#b5651d',
+          true,
+        ),
+        addText(
+          this,
+          go.x + go.width / 2,
+          go.y + go.height / 2,
+          '去玩 ›',
+          17,
+          '#ffffff',
+          true,
+        ).setOrigin(0.5),
+        hit,
+      ]);
+      if (ready) {
+        layer.add(
+          this.add.circle(go.x + go.width - 3, go.y + 3, 7, 0xe0452b).setStrokeStyle(2, 0xffffff),
+        );
+      }
+      return { ...r, id: m.id, ready };
+    });
+    const close: Rect = {
+      x: cx - 80,
+      y: box.y + box.height - 52,
+      width: 160,
+      height: 42,
+    };
+    layer.add(new Button(this, close, '關閉', () => this.closeMenu(), 17).setColor(COLORS.bar));
+    this.menu = { layer, games, close };
+    this.publish();
+  }
+
+  private closeMenu(): void {
+    this.menu?.layer.destroy();
+    this.menu = null;
+    this.publish();
+  }
+
   /** 做一次特訓並播回饋；不能練（練滿、糧草不夠）回傳 false */
   private drillOnce(i: number, stat: DrillStat): boolean {
     const r = drill(getState(), this.ids[i], stat);
@@ -735,8 +836,9 @@ export class TrainingScene extends Phaser.Scene {
         },
         minigameButton: {
           ...this.minigameButton,
-          ready: frisbeeReady(st, Date.now(), timeOptions()),
+          ready: minigamesReady(st, Date.now(), timeOptions()) > 0,
         },
+        minigameMenu: this.menu ? { games: this.menu.games, close: this.menu.close } : null,
         list: this.layout.list,
         sort: st.settings.trainingSort,
         sortChip: this.layout.sortChip,
