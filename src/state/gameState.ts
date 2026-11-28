@@ -217,6 +217,14 @@ export interface FrisbeeState {
   best: number;
 }
 
+/** 訓練場每日小遊戲「聞聞挖寶」（T047，規則見 src/logic/dig.ts） */
+export interface DigState {
+  /** 上次拿到獎勵是哪一天（以 05:00 為界的日期字串）；和今天一樣就是今天玩過了 */
+  day: string;
+  /** 一場最多找到幾個寶物 */
+  best: number;
+}
+
 /** 七日簽到（T026，規則見 src/logic/signin.ts） */
 export interface SigninState {
   /** 上次簽到是哪一天（以 05:00 為界的日期字串）；和今天一樣就是今天簽過了 */
@@ -352,6 +360,8 @@ export interface GameState {
   home: HomeState;
   /** 訓練場每日小遊戲（T022）：今天玩過沒、最佳紀錄 */
   frisbee: FrisbeeState;
+  /** 訓練場每日小遊戲「聞聞挖寶」（T047）：今天玩過沒、最佳紀錄 */
+  dig: DigState;
   /** 七日簽到（T026）：上次簽到的日期與累計天數 */
   signin: SigninState;
   /** 登天塔：這週與上週的進度 */
@@ -427,6 +437,7 @@ export function createInitialState(now: number = Date.now()): GameState {
     },
     lord: { level: 1, exp: 0 },
     frisbee: { day: '', best: 0 },
+    dig: { day: '', best: 0 },
     signin: { day: '', count: 0, streak: 0, pick: '', shown: '' },
     tower: { week: '', floor: 0, last: 0, best: 0, gear: [] },
     rats: { day: '', wins: 0, total: 0 },

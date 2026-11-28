@@ -30,6 +30,7 @@ import { PITY_SSR } from './gacha';
 import { MAX_LEVEL, STAR_MAX, expNeeded, initialProgress, levelCapForStar } from './leveling';
 import { cleanSkillLine } from './skillShow';
 import { DRILL_MAX } from './training';
+import { sanitizeDig } from './dig';
 import { sanitizeFrisbee } from './frisbee';
 import { sanitizeLord } from './lord';
 import { sanitizeQuests } from './quests';
@@ -454,6 +455,8 @@ export function sanitizeState(raw: unknown, now: number): GameState {
     lord: sanitizeLord(raw.lord, quests.wins),
     // 每日小遊戲（T022）
     frisbee: sanitizeFrisbee(raw.frisbee),
+    // 每日小遊戲「聞聞挖寶」（T047）
+    dig: sanitizeDig(raw.dig),
     // 七日簽到（T026）
     signin: sanitizeSignin(raw.signin),
     // 登天塔

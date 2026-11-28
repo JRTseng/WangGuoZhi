@@ -75,6 +75,43 @@ interface WgzDebugState {
       WgzRect
     >;
   };
+  /** 每日小遊戲「聞聞挖寶」（T047） */
+  dig?: {
+    /** 最後一下挖完到結算跳出來之間還是 play */
+    phase: 'intro' | 'play' | 'result';
+    /** 今天還有沒有獎勵可拿 */
+    ready: boolean;
+    dogId: string;
+    best: number;
+    total: number;
+    /** 今天的經驗獎勵範圍（一個都沒找到～全部找到） */
+    reward: { min: number; max: number };
+    /** 開始前的選狗格子與「開始」按鈕 */
+    pick: ({ id: string; selected: boolean } & WgzRect)[];
+    start: WgzRect;
+    /** 場上每一格土堆 */
+    cells: WgzRect[];
+    /** 寶物埋在哪幾格（給測試用，畫面上看不到） */
+    treasures: number[];
+    /** 每一格現在的樣子：沒挖過 null、挖到寶物 0、很近 1、有點近 2、很遠 3 */
+    marks: (0 | 1 | 2 | 3 | null)[];
+    found: number;
+    left: number;
+    /** 這個陣營埋的是什麼（骨頭／小魚乾） */
+    treasure: string;
+    result: {
+      found: number;
+      digs: number;
+      rewarded: boolean;
+      newBest: boolean;
+      exp: number;
+      fromLevel: number;
+      toLevel: number;
+      snack: { id: string; amount: number } | null;
+      again: WgzRect;
+      back: WgzRect;
+    } | null;
+  };
   /** 每日小遊戲「接飛盤」（T022） */
   frisbee?: {
     phase: 'intro' | 'play' | 'result';
@@ -338,8 +375,13 @@ interface WgzDebugState {
     } | null;
     /** 右上角進板凳寄宿的按鈕（T021）：幾隻在寄宿／幾個位子 */
     boardingButton: { count: number; slots: number } & WgzRect;
-    /** 寄宿左邊進每日小遊戲的按鈕（T022）：今天還有沒有獎勵可拿（有就亮紅點） */
+    /** 寄宿左邊進每日小遊戲的按鈕（T022、T047）：還有沒有小遊戲今天有獎勵可拿（有就亮紅點） */
     minigameButton: { ready: boolean } & WgzRect;
+    /** 點「小遊戲」開的選單（T047）：每個小遊戲一張卡（點了就進去）、今天還有沒有獎勵 */
+    minigameMenu: {
+      games: ({ id: 'frisbee' | 'dig'; ready: boolean } & WgzRect)[];
+      close: WgzRect;
+    } | null;
     list: WgzRect;
     /** 目前的排序條件，以及說明列右邊的排序按鈕 */
     sort: 'rarity' | 'level' | 'power' | 'star' | 'role';

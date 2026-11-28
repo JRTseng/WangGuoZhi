@@ -149,3 +149,18 @@ export async function patchSave(page: Page, patch: Record<string, unknown>) {
   await page.reload();
   await waitScene(page, 'LobbyScene');
 }
+
+/** 在訓練場點「小遊戲」開選單，再點某一個小遊戲進去（T047） */
+export async function openMinigame(page: Page, id: 'frisbee' | 'dig') {
+  await tap(page, (await wgz(page)).training!.minigameButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.training?.minigameMenu);
+  // 選單要等下一格畫面才點得到（Phaser 下一格才把新的可點區域排進去）
+  await page.evaluate(
+    () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))),
+  );
+  const game = (await wgz(page)).training!.minigameMenu!.games.find((g) => g.id === id)!;
+  // 點卡片左半邊（右邊是「去玩」的圖示，一樣點得到）
+  await tap(page, game, 0.3, 0.5);
+  await waitScene(page, id === 'frisbee' ? 'FrisbeeScene' : 'DigScene');
+}

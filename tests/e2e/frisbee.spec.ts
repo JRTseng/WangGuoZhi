@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openLobby, tap, waitScene, wgz } from './helpers';
+import { openLobby, openMinigame, tap, waitScene, wgz } from './helpers';
 
 const frisbee = async (page: Page) => (await wgz(page)).frisbee!;
 
@@ -7,8 +7,7 @@ const frisbee = async (page: Page) => (await wgz(page)).frisbee!;
 async function openFrisbee(page: Page) {
   await tap(page, (await wgz(page)).lobby!.buttons.train);
   await waitScene(page, 'TrainingScene');
-  await tap(page, (await wgz(page)).training!.minigameButton);
-  await waitScene(page, 'FrisbeeScene');
+  await openMinigame(page, 'frisbee');
 }
 
 /**
@@ -62,8 +61,7 @@ test('每日小遊戲接飛盤：選狗、帶狗跑位接飛盤、拿經驗；�
   expect(t.minigameButton.x + t.minigameButton.width).toBeLessThanOrEqual(t.boardingButton.x);
   expect(t.minigameButton.height).toBeGreaterThanOrEqual(40);
   await page.screenshot({ path: 'artifacts/screenshots/landscape/frisbee-training.png' });
-  await tap(page, t.minigameButton);
-  await waitScene(page, 'FrisbeeScene');
+  await openMinigame(page, 'frisbee');
 
   // 開始前：預設主頁那隻，五隻狗都能選
   let f = await frisbee(page);
@@ -117,7 +115,13 @@ test('每日小遊戲接飛盤：選狗、帶狗跑位接飛盤、拿經驗；�
   await tap(page, again.back);
   await waitScene(page, 'TrainingScene');
   const after = (await wgz(page)).training!;
-  expect(after.minigameButton.ready).toBe(false);
+  // 另一個小遊戲「聞聞挖寶」今天還沒玩，所以按鈕的紅點還在；選單裡接飛盤那張寫玩過了
+  expect(after.minigameButton.ready).toBe(true);
+  await tap(page, after.minigameButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.training?.minigameMenu);
+  const menu = (await wgz(page)).training!.minigameMenu!;
+  expect(menu.games.find((g) => g.id === 'frisbee')!.ready).toBe(false);
+  expect(menu.games.find((g) => g.id === 'dig')!.ready).toBe(true);
   expect(after.rows.find((r) => r.id === 'xiaosuan')!.level).toBe(res.toLevel);
   await page.reload();
   await waitScene(page, 'LobbyScene');
