@@ -28,6 +28,7 @@ import {
   giftSnack,
   giftsLeft,
   petDog,
+  bondTier,
   petLine,
   sanitizeBond,
 } from './bond';
@@ -164,6 +165,26 @@ describe('好感度（T042）', () => {
         );
       }
     }
+  });
+
+  it('自己的悄悄話（T048）：每次進來第一下說自己的，之後和共用的話輪流', () => {
+    const own = ['剛認識', '熟了', '很親'] as const;
+    expect([0, 2, 3, 6, 7, 10].map(bondTier)).toEqual([0, 0, 1, 1, 2, 2]);
+    // 第 0、2、4 下是自己那一段的話
+    expect(petLine(0, 0, '烤地瓜', own)).toBe('剛認識');
+    expect(petLine(4, 0, '烤地瓜', own)).toBe('熟了');
+    expect(petLine(9, 0, '烤地瓜', own)).toBe('很親');
+    expect(petLine(9, 2, '烤地瓜', own)).toBe('很親');
+    // 中間穿插共用的話，一輪下來每一句都輪得到，和沒有悄悄話的時候是同一批
+    const shared = [1, 3, 5, 7, 9].map((i) => petLine(9, i, '烤地瓜', own));
+    expect(new Set(shared).size).toBe(5);
+    expect(shared).not.toContain('很親');
+    expect(new Set(shared)).toEqual(new Set([0, 1, 2, 3, 4].map((i) => petLine(9, i, '烤地瓜'))));
+    // 沒有悄悄話（null、空的）就照舊
+    expect(petLine(0, 0, undefined, null)).toBe(petLine(0, 0));
+    expect(petLine(0, 0, undefined, [])).toBe(petLine(0, 0));
+    expect(petLine(5, -4, undefined, own)).toBe('熟了');
+    expect(petLine(5, -3, undefined, own)).toBeTruthy();
   });
 
   it('讀檔：舊存檔沒有好感度就從 0 開始；壞掉的值會被整理掉', () => {
