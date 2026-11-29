@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { COLORS, RARITY_COLORS } from '../config';
 import { bioOf } from '../data/bios';
+import { petLinesOf } from '../data/petLines';
 import { DOGS, findDog, type DogData } from '../data/dogs';
 import { wt } from '../data/worldText';
 import { PIXEL_SIZE } from '../logic/atmosphere';
@@ -139,6 +140,8 @@ export class HomeScene extends Phaser.Scene {
   private bubble: Phaser.GameObjects.Text | null = null;
   private line = '';
   private talkCount = 0;
+  /** 這次進來每個角色被摸了幾次：第一下說牠自己的悄悄話（T048） */
+  private petTimes = new Map<string, number>();
   private cardDebug: NonNullable<WgzDebugState['home']>['card'] = null;
   private ring: Phaser.GameObjects.Ellipse | null = null;
 
@@ -152,6 +155,7 @@ export class HomeScene extends Phaser.Scene {
     const st = tick();
     this.layout = homeLayout(w, h);
     this.cardLayout = homeCardLayout(w, h);
+    this.petTimes.clear();
     this.sel = null;
     this.card = null;
     this.bubble = null;
@@ -355,10 +359,11 @@ export class HomeScene extends Phaser.Scene {
     // 每週任務（T045）「摸摸角色」算一次
     if (r.gained > 0) setState(countQuest(r.state, 'pet'));
     this.heart(pet, r.gained > 0 ? `♥ 好感 +${r.gained}` : '♥', r.gained > 0);
-    this.talkCount += 1;
+    const times = this.petTimes.get(id) ?? 0;
+    this.petTimes.set(id, times + 1);
     this.talk(
       pet,
-      petLine(bondView(getState(), id).level, this.talkCount + id.length, bioOf(id)?.likes),
+      petLine(bondView(getState(), id).level, times, bioOf(id)?.likes, petLinesOf(id)),
     );
     if (r.ups.length > 0) {
       playSfx('levelup');

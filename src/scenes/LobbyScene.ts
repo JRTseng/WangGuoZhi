@@ -10,6 +10,7 @@ import { markSigninShown, signinPopup, signinPopupFromSearch, signinReady } from
 import { towerOpen } from '../logic/tower';
 import { codexClaimable } from '../logic/codex';
 import { bioOf } from '../data/bios';
+import { petLinesOf } from '../data/petLines';
 import { bondUpText, bondView, canPet, petDog, petLine } from '../logic/bond';
 import { mallGiftReady } from '../logic/mall';
 import { mailPending } from '../logic/mail';
@@ -101,7 +102,8 @@ export class LobbyScene extends Phaser.Scene {
   private bubble: Phaser.GameObjects.Text | null = null;
   private petHit: Rect = { x: 0, y: 0, width: 0, height: 0 };
   private petLineText = '';
-  private petCount = 0;
+  /** 這次進主頁每個角色被摸了幾次：第一下說牠自己的悄悄話（T048） */
+  private petTimes = new Map<string, number>();
 
   constructor() {
     super('LobbyScene');
@@ -254,6 +256,7 @@ export class LobbyScene extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setStroke(COLORS.ink, 4);
     this.petLineText = '';
+    this.petTimes.clear();
     this.drawNameplate();
 
     // 點狗狗：摸摸牠。開心跳一下、說一句話；每個角色一天第一次摸會加好感度
@@ -322,11 +325,13 @@ export class LobbyScene extends Phaser.Scene {
       onComplete: () => heart.destroy(),
     });
     // 說一句話：好感度越高越黏人
-    this.petCount += 1;
+    const times = this.petTimes.get(dogId) ?? 0;
+    this.petTimes.set(dogId, times + 1);
     this.petLineText = petLine(
       bondView(getState(), dogId).level,
-      this.petCount + dogId.length,
+      times,
       bioOf(dogId)?.likes,
+      petLinesOf(dogId),
     );
     this.bubble?.destroy();
     const bubble = addText(this, x, y - 150 * scale - 4, this.petLineText, 15, COLORS.ink, true)

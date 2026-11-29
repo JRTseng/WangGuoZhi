@@ -372,11 +372,28 @@ const LINES: readonly (readonly string[])[] = [
   ['最喜歡你了！', '今天也要一直在一起', '（整個靠過來）不准停', '有你在就什麼都不怕'],
 ];
 
-export function petLine(level: number, pick: number, likes?: string): string {
-  const tier = level >= 7 ? 2 : level >= 3 ? 1 : 0;
+/** 好感度在哪一段：0 剛認識（♥0～2）、1 熟了（♥3～6）、2 很親（♥7 以上） */
+export function bondTier(level: number): 0 | 1 | 2 {
+  return level >= 7 ? 2 : level >= 3 ? 1 : 0;
+}
+
+/**
+ * 被摸的時候說哪一句。own 是這個角色自己的三句悄悄話（T048，`petLinesOf`）：
+ * 有的話第 0、2、4… 次說自己那一段的悄悄話，中間穿插大家共用的話；沒有就全部說共用的。
+ * pick 從 0 開始數（這次進畫面第幾次摸牠），所以每次進來第一下一定是牠自己的話。
+ */
+export function petLine(
+  level: number,
+  pick: number,
+  likes?: string,
+  own?: readonly string[] | null,
+): string {
+  const tier = bondTier(level);
+  const n = Math.abs(Math.floor(pick));
+  const mine = own?.[tier];
+  if (mine && n % 2 === 0) return mine;
   const pool = likes && tier > 0 ? [...LINES[tier], `等一下一起去找${likes}好不好`] : LINES[tier];
-  const i = ((Math.floor(pick) % pool.length) + pool.length) % pool.length;
-  return pool[i];
+  return pool[(mine ? (n - 1) / 2 : n) % pool.length];
 }
 
 /** 讀檔時整理好感度欄位；舊存檔沒有這個欄位就是全部從 0 開始 */
