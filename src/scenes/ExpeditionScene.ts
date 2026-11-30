@@ -1,4 +1,4 @@
-import { bondView } from '../logic/bond';
+import { bondView, whisperView } from '../logic/bond';
 import Phaser from 'phaser';
 import { COLORS, FONT_FAMILY } from '../config';
 import { DOGS, type DogData } from '../data/dogs';
@@ -206,6 +206,7 @@ export class ExpeditionScene extends Phaser.Scene {
       isLobby: st.lobbyDogId === d.id,
       look: headLook(st, d.id),
       bond: bondView(st, d.id),
+      whispers: whisperView(st, d.id),
       onClose: close,
     });
     this.info = { panel, dogId: d.id };

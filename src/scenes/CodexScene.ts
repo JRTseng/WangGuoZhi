@@ -1,4 +1,4 @@
-import { bondView } from '../logic/bond';
+import { bondView, whisperView } from '../logic/bond';
 import Phaser from 'phaser';
 import { COLORS, RARITY_COLORS, rarityHex } from '../config';
 import { BACKGROUNDS } from '../data/backgrounds';
@@ -562,6 +562,7 @@ export class CodexScene extends Phaser.Scene {
       isLobby: st.lobbyDogId === d.id,
       look: owned ? headLook(st, d.id) : undefined,
       bond: bondView(st, d.id),
+      whispers: whisperView(st, d.id),
       onClose: () => this.closePanel(),
       tab: this.panelTab,
       onTab: (tab) => {

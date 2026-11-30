@@ -447,6 +447,6 @@ export function createInitialState(now: number = Date.now()): GameState {
     codex: { claimed: [] },
     mall: { day: '', bought: [] },
     mail: { read: [], claimed: [], deleted: [] },
-    bond: { points: {}, day: '', petted: [], gifted: {}, faves: [] },
+    bond: { points: {}, day: '', petted: [], gifted: {}, faves: [], heard: {} },
   };
 }

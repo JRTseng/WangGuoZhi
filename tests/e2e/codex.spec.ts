@@ -45,9 +45,11 @@ test('圖鑑：主頁進來，列出全部角色，點一下看資料，兩個�
   const mine = c.cells.find((x) => x.id === 'daer')!;
   await tap(page, mine);
   await page.waitForFunction(() => window.__WGZ__?.codex?.panel === 'daer');
-  // 圖鑑的資料視窗先開「小故事」那一頁（T041），按右上角換成成長技能、再按換回來
+  // 圖鑑的資料視窗先開「小故事」那一頁（T041），按右上角換成悄悄話（T049）、成長技能、再按換回來
   expect((await codex(page)).panelTab).toBe('story');
   await page.screenshot({ path: `${SHOTS}/codex-info-owned.png` });
+  await tap(page, (await codex(page)).panelTabButton!);
+  await page.waitForFunction(() => window.__WGZ__?.codex?.panelTab === 'lines');
   await tap(page, (await codex(page)).panelTabButton!);
   await page.waitForFunction(() => window.__WGZ__?.codex?.panelTab === 'skills');
   await page.screenshot({ path: `${SHOTS}/codex-info-skills.png` });
