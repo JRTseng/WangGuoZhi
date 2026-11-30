@@ -3,7 +3,14 @@ import { COLORS, rarityHex } from '../../config';
 import { bioOf } from '../../data/bios';
 import type { DogData } from '../../data/dogs';
 import { DEFAULT_SKILL_LINES } from '../../data/skillLines';
-import { bondText, faveText, type BondView } from '../../logic/bond';
+import {
+  bondText,
+  faveText,
+  WHISPER_BONES,
+  WHISPER_PER_DOG,
+  type BondView,
+  type WhisperView,
+} from '../../logic/bond';
 import { battleRoleOf } from '../../logic/formation';
 import type { Rect } from '../../logic/layout';
 import { levelSkillsOf, perkText } from '../../logic/levelSkills';
@@ -33,14 +40,22 @@ export interface DogInfoOptions {
   onClose: () => void;
   /** 好感度（T042）；有給、而且擁有這個角色才顯示 */
   bond?: BondView;
-  /** 右半邊一開始顯示哪一頁（T041）：成長技能（預設）或小故事 */
+  /** 記下來的悄悄話（T049）；有給才有「悄悄話」那一頁 */
+  whispers?: WhisperView;
+  /** 右半邊一開始顯示哪一頁（T041）：成長技能（預設）、小故事或悄悄話 */
   tab?: DogInfoTab;
   /** 換頁之後通知場景（更新測試用的除錯資訊） */
   onTab?: (tab: DogInfoTab) => void;
 }
 
-/** 資料視窗右半邊的兩頁（T041） */
-export type DogInfoTab = 'skills' | 'story';
+/** 資料視窗右半邊的三頁：成長技能、小故事（T041）、悄悄話（T049） */
+export type DogInfoTab = 'skills' | 'story' | 'lines';
+
+const TAB_LABEL: Record<DogInfoTab, string> = {
+  skills: '成長技能',
+  story: '小故事',
+  lines: '悄悄話',
+};
 
 /**
  * 角色資訊面板（素質與技能頁面）：頭像、數值、大絕招，右邊是每 10 級學一個的成長技能，
@@ -178,8 +193,65 @@ export class DogInfoPanel {
       const side = scene.add.container(0, 0);
       layer.add(side);
       const bio = bioOf(dog.id);
+      const whispers = o.whispers && o.whispers.rows.length > 0 ? o.whispers : null;
       const drawSide = (): void => {
         side.removeAll(true);
+        if (this.tab === 'lines' && whispers) {
+          side.add(
+            addText(
+              scene,
+              sx,
+              box.y + 20,
+              o.owned ? `悄悄話 ${whispers.heard}／${WHISPER_PER_DOG}` : '悄悄話',
+              15,
+              COLORS.ink,
+              true,
+            ),
+          );
+          if (!o.owned) {
+            side.add([
+              addText(scene, sx, box.y + 56, '？？？', 20, COLORS.inkSoft, true),
+              addText(
+                scene,
+                sx,
+                box.y + 92,
+                '拿到這位夥伴以後，摸摸牠就會聽到牠的悄悄話',
+                14,
+                COLORS.inkSoft,
+              ).setWordWrapWidth(sw, true),
+            ]);
+            return;
+          }
+          const colors = ['#5a6f94', '#b5651d', '#e0452b'];
+          whispers.rows.forEach((r, i) => {
+            const ry = box.y + 58 + i * 52;
+            side.add([
+              addText(scene, sx, ry, r.label, 14, colors[i] ?? COLORS.ink, true),
+              addText(
+                scene,
+                sx,
+                ry + 22,
+                r.text,
+                r.heard ? 15 : 13,
+                r.heard ? COLORS.ink : COLORS.inkSoft,
+                r.heard,
+              ).setWordWrapWidth(sw, true),
+            ]);
+          });
+          side.add(
+            addText(
+              scene,
+              sx,
+              box.y + 58 + 3 * 52 + 6,
+              `在主頁或「我的家」摸摸牠就會說，每記下一句新的送骨頭幣 +${WHISPER_BONES}\n全部夥伴 ${whispers.all.heard}／${whispers.all.total} 句`,
+              12,
+              COLORS.inkSoft,
+            )
+              .setWordWrapWidth(sw, true)
+              .setLineSpacing(4),
+          );
+          return;
+        }
         if (this.tab === 'story' && bio) {
           side.add(addText(scene, sx, box.y + 20, '小故事', 15, COLORS.ink, true));
           if (!o.owned) {
@@ -251,8 +323,11 @@ export class DogInfoPanel {
         });
       };
       if (bio) {
-        this.tab = o.tab ?? 'skills';
-        // 換頁按鈕：寫的是「按了會去哪一頁」
+        const order: DogInfoTab[] = whispers ? ['skills', 'story', 'lines'] : ['skills', 'story'];
+        const want = o.tab ?? 'skills';
+        this.tab = order.includes(want) ? want : 'skills';
+        const nextTab = (): DogInfoTab => order[(order.indexOf(this.tab) + 1) % order.length];
+        // 換頁按鈕：寫的是「按了會去哪一頁」，照 成長技能 → 小故事 → 悄悄話 輪
         const tr: Rect = { x: box.x + box.width - 24 - 84, y: box.y + 12, width: 84, height: 30 };
         const tc = scene.add.container(tr.x, tr.y);
         const tg = scene.add.graphics();
@@ -261,13 +336,13 @@ export class DogInfoPanel {
         const label = addText(scene, tr.width / 2, tr.height / 2, '', 14, '#ffffff', true);
         label.setOrigin(0.5);
         const relabel = (): void => {
-          label.setText(this.tab === 'story' ? '成長技能' : '小故事');
+          label.setText(TAB_LABEL[nextTab()]);
         };
         relabel();
         tc.add([tg, label]);
         makeTapArea(tc, tr.width, tr.height);
         tc.on('pointerup', () => {
-          this.tab = this.tab === 'story' ? 'skills' : 'story';
+          this.tab = nextTab();
           relabel();
           drawSide();
           o.onTab?.(this.tab);

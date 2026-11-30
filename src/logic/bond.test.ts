@@ -194,6 +194,7 @@ describe('好感度（T042）', () => {
       petted: [],
       gifted: {},
       faves: [],
+      heard: {},
     });
     expect(
       sanitizeBond({
@@ -207,6 +208,7 @@ describe('好感度（T042）', () => {
       petted: ['daer'],
       gifted: {},
       faves: [],
+      heard: {},
     });
 
     const s = petDog(fresh(), 'daer', NOW).state;
@@ -220,6 +222,7 @@ describe('好感度（T042）', () => {
       petted: [],
       gifted: {},
       faves: [],
+      heard: {},
     });
   });
 

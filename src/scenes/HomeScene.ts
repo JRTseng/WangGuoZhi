@@ -16,8 +16,12 @@ import {
   giftLine,
   giftSnack,
   giftsLeft,
+  heardCount,
+  hearWhisper,
   petDog,
   petLine,
+  saysOwnLine,
+  whisperToast,
 } from '../logic/bond';
 import { bodyScale } from '../logic/dogSize';
 import { gearOf } from '../logic/equipment';
@@ -361,13 +365,18 @@ export class HomeScene extends Phaser.Scene {
     this.heart(pet, r.gained > 0 ? `♥ 好感 +${r.gained}` : '♥', r.gained > 0);
     const times = this.petTimes.get(id) ?? 0;
     this.petTimes.set(id, times + 1);
-    this.talk(
-      pet,
-      petLine(bondView(getState(), id).level, times, bioOf(id)?.likes, petLinesOf(id)),
-    );
-    if (r.ups.length > 0) {
-      playSfx('levelup');
-      this.say(bondUpText(r.ups));
+    const own = petLinesOf(id);
+    this.talk(pet, petLine(bondView(getState(), id).level, times, bioOf(id)?.likes, own));
+    // 說的是牠自己的悄悄話：記下來（T049），新的一句送一點骨頭幣
+    const heard = saysOwnLine(times, own)
+      ? hearWhisper(getState(), id)
+      : { state: getState(), fresh: 0, bones: 0 };
+    if (heard.fresh > 0) setState(heard.state);
+    if (r.ups.length > 0 || heard.fresh > 0) {
+      playSfx(r.ups.length > 0 ? 'levelup' : 'heal');
+      this.say(
+        [bondUpText(r.ups), whisperToast(heard.fresh, heard.bones)].filter(Boolean).join('\n'),
+      );
     }
     this.renderCard();
   }
@@ -547,6 +556,7 @@ export class HomeScene extends Phaser.Scene {
       left,
       fave: v.fave,
       line: this.line,
+      heard: heardCount(getState(), id),
       gifts,
       close: c.close,
     };
@@ -815,6 +825,7 @@ export class HomeScene extends Phaser.Scene {
     const { w } = viewOf(this);
     const t = (this.toast = addText(this, w / 2, HOME_BAR + 14, text, 15, '#ffffff', true)
       .setOrigin(0.5, 0)
+      .setAlign('center')
       .setStroke('#3b2a1a', 4)
       .setDepth(950));
     this.tweens.add({

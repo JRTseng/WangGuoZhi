@@ -53,7 +53,15 @@ interface WgzDebugState {
     /** 城主等級、經驗與稱號 */
     lord?: { level: number; exp: number; title: string };
     /** 主頁角色的好感度（T042）：等級、累積點數、今天還能不能摸、剛剛說的話、可以摸的範圍 */
-    bond?: { level: number; points: number; canPet: boolean; line: string; hit: WgzRect };
+    bond?: {
+      level: number;
+      points: number;
+      canPet: boolean;
+      line: string;
+      hit: WgzRect;
+      /** 主頁角色記下了幾句悄悄話（T049） */
+      heard: number;
+    };
     buttons: Record<
       | 'account'
       | 'faction'
@@ -282,7 +290,7 @@ interface WgzDebugState {
     panel: string | null;
     panelClose: WgzRect | null;
     /** 資料視窗右半邊是哪一頁（T041）；沒開視窗是 null */
-    panelTab: 'skills' | 'story' | null;
+    panelTab: 'skills' | 'story' | 'lines' | null;
     /** 換頁按鈕 */
     panelTabButton: WgzRect | null;
   };
@@ -448,6 +456,8 @@ interface WgzDebugState {
       fave: string | null;
       /** 牠剛說的話 */
       line: string;
+      /** 記下了幾句悄悄話（T049） */
+      heard: number;
       /** 這次送會加多少好感度（愛吃的加倍）；known：玩家已經知道這是牠愛吃的（T046） */
       gifts: ({ id: string; count: number; ok: boolean; gain: number; known: boolean } & WgzRect)[];
       close: WgzRect;

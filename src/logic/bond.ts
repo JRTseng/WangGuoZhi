@@ -1,4 +1,5 @@
 import { findDog } from '../data/dogs';
+import { PET_LINES, petLinesOf } from '../data/petLines';
 import type { GameState, RatLoot } from '../state/gameState';
 import { applyRatLoot, ratLootText } from './ratRaid';
 import { findSnack, snackCount, type SnackId } from './snacks';
@@ -14,6 +15,8 @@ import { dayKey, type TimeOptions } from './stamina';
  *   小肉乾 +5、香烤肉排 +12、大骨頭 +30，每個角色一天最多收 3 次
  * - 每個角色有一種愛吃的零食（T046）：送對了好感度加倍；一開始不知道是哪一種，
  *   送對一次就記下來
+ * - 悄悄話收集（T049）：摸的時候聽到牠自己的悄悄話就記下來，資料視窗「悄悄話」那一頁看得到；
+ *   每記下一句新的送一點骨頭幣
  *
  * 升級的禮物當場自動入袋，不用另外按領取。好感度不影響攻防，純收集與獎勵。
  */
@@ -29,9 +32,21 @@ export interface BondState {
   gifted: Record<string, number>;
   /** 已經知道愛吃什麼的角色（T046）：送對過一次就記下來，不會換日清掉 */
   faves: string[];
+  /**
+   * 每個角色記下了幾句悄悄話（T049）：1 = 剛認識那句、2 = 加上熟了那句、3 = 三句都有。
+   * 沒記的是 0，不會換日清掉
+   */
+  heard: Record<string, number>;
 }
 
-export const EMPTY_BOND: BondState = { points: {}, day: '', petted: [], gifted: {}, faves: [] };
+export const EMPTY_BOND: BondState = {
+  points: {},
+  day: '',
+  petted: [],
+  gifted: {},
+  faves: [],
+  heard: {},
+};
 
 export const BOND = {
   /** 摸摸：每個角色一天一次 */
@@ -191,8 +206,9 @@ export function petDog<S extends GainFields>(
 function bondToday(bond: BondState, now: number, o?: TimeOptions): BondState {
   const day = dayKey(now, o);
   const faves = bond.faves ?? [];
-  if (bond.day === day) return { ...bond, gifted: bond.gifted ?? {}, faves };
-  return { ...bond, day, petted: [], gifted: {}, faves };
+  const heard = bond.heard ?? {};
+  if (bond.day === day) return { ...bond, gifted: bond.gifted ?? {}, faves, heard };
+  return { ...bond, day, petted: [], gifted: {}, faves, heard };
 }
 
 // ---------------- 送零食（T044，在「我的家」） ----------------
@@ -396,11 +412,113 @@ export function petLine(
   return pool[(mine ? (n - 1) / 2 : n) % pool.length];
 }
 
+// ---------------- 悄悄話收集（T049） ----------------
+
+/** 每記下一句新的悄悄話送多少骨頭幣（暫定） */
+export const WHISPER_BONES = 5;
+
+/** 一個角色有幾句悄悄話 */
+export const WHISPER_PER_DOG = 3;
+
+/** 三段好感度的名字與從第幾級開始 */
+export const WHISPER_TIERS: readonly { label: string; from: number }[] = [
+  { label: '剛認識', from: 0 },
+  { label: '熟了', from: 3 },
+  { label: '很親', from: 7 },
+];
+
+/** 這一下說的是不是牠自己的悄悄話（和 petLine 同一個規則：第 0、2、4… 下） */
+export function saysOwnLine(pick: number, own?: readonly string[] | null): boolean {
+  return !!own && Math.abs(Math.floor(pick)) % 2 === 0;
+}
+
+/** 這個角色記下了幾句悄悄話（0～3） */
+export function heardCount(state: Pick<GameState, 'bond'>, dogId: string): number {
+  const n = (state.bond.heard ?? {})[dogId] ?? 0;
+  return Math.max(0, Math.min(WHISPER_PER_DOG, Math.floor(n)));
+}
+
+/** 全部角色一共記下幾句、一共有幾句 */
+export function whisperTotal(state: Pick<GameState, 'bond'>): { heard: number; total: number } {
+  let heard = 0;
+  for (const id of Object.keys(PET_LINES)) heard += heardCount(state, id);
+  return { heard, total: Object.keys(PET_LINES).length * WHISPER_PER_DOG };
+}
+
+/**
+ * 聽到牠自己的悄悄話：把現在這一段記下來。好感度已經比較高的角色，前面幾段的話也一起補記
+ * （不然好感度升上去以後，前面的話就再也聽不到、永遠收集不齊）。
+ * fresh：這次新記下幾句；每句送 WHISPER_BONES 骨頭幣，直接入袋。
+ */
+export function hearWhisper<S extends GainFields>(
+  state: S,
+  dogId: string,
+): { state: S; fresh: number; bones: number } {
+  if (!state.owned.includes(dogId) || !petLinesOf(dogId)) return { state, fresh: 0, bones: 0 };
+  const before = heardCount(state, dogId);
+  const after = bondTier(bondLevel(state.bond.points[dogId] ?? 0)) + 1;
+  if (after <= before) return { state, fresh: 0, bones: 0 };
+  const fresh = after - before;
+  const bones = fresh * WHISPER_BONES;
+  const next = {
+    ...state,
+    bond: { ...state.bond, heard: { ...(state.bond.heard ?? {}), [dogId]: after } },
+  };
+  return { state: applyRatLoot(next, [{ kind: 'bones', amount: bones }]), fresh, bones };
+}
+
+/** 記下新悄悄話的提示 */
+export function whisperToast(fresh: number, bones: number): string {
+  if (fresh <= 0) return '';
+  return `記下${fresh > 1 ? ` ${fresh} 句` : '一句'}新的悄悄話！骨頭幣 +${bones}`;
+}
+
+export interface WhisperRow {
+  /** 「剛認識」「熟了」「很親」 */
+  label: string;
+  /** 記下來了沒 */
+  heard: boolean;
+  /** 記下來的是那句話；還沒有的是怎麼聽到 */
+  text: string;
+}
+
+/** 資料視窗「悄悄話」那一頁的三行；這個角色沒有悄悄話回傳空的 */
+export function whisperRows(state: Pick<GameState, 'bond'>, dogId: string): WhisperRow[] {
+  const own = petLinesOf(dogId);
+  if (!own) return [];
+  const n = heardCount(state, dogId);
+  const tier = bondTier(bondLevel(state.bond.points[dogId] ?? 0));
+  return WHISPER_TIERS.map((t, i) => {
+    if (i < n) return { label: t.label, heard: true, text: `「${own[i]}」` };
+    return {
+      label: t.label,
+      heard: false,
+      text: i <= tier ? '？？？（摸摸牠就會說）' : `？？？（好感度 ♥${t.from} 以後摸摸牠）`,
+    };
+  });
+}
+
+/** 資料視窗「悄悄話」那一頁要的東西：三行、這個角色記了幾句、全部角色記了幾句 */
+export interface WhisperView {
+  rows: WhisperRow[];
+  heard: number;
+  all: { heard: number; total: number };
+}
+
+export function whisperView(state: Pick<GameState, 'bond'>, dogId: string): WhisperView {
+  return {
+    rows: whisperRows(state, dogId),
+    heard: heardCount(state, dogId),
+    all: whisperTotal(state),
+  };
+}
+
 /** 讀檔時整理好感度欄位；舊存檔沒有這個欄位就是全部從 0 開始 */
 export function sanitizeBond(raw: unknown): BondState {
   if (typeof raw !== 'object' || raw === null)
-    return { points: {}, day: '', petted: [], gifted: {}, faves: [] };
+    return { points: {}, day: '', petted: [], gifted: {}, faves: [], heard: {} };
   const r = raw as {
+    heard?: unknown;
     points?: unknown;
     day?: unknown;
     petted?: unknown;
@@ -433,5 +551,12 @@ export function sanitizeBond(raw: unknown): BondState {
       if (typeof id === 'string' && findDog(id) && !faves.includes(id)) faves.push(id);
     }
   }
-  return { points, day: typeof r.day === 'string' ? r.day : '', petted, gifted, faves };
+  const heard: Record<string, number> = {};
+  if (typeof r.heard === 'object' && r.heard !== null) {
+    for (const [id, v] of Object.entries(r.heard as Record<string, unknown>)) {
+      if (!petLinesOf(id) || typeof v !== 'number' || !Number.isFinite(v) || v < 1) continue;
+      heard[id] = Math.min(WHISPER_PER_DOG, Math.floor(v));
+    }
+  }
+  return { points, day: typeof r.day === 'string' ? r.day : '', petted, gifted, faves, heard };
 }

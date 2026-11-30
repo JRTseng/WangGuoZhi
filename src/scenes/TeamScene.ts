@@ -1,4 +1,4 @@
-import { bondView } from '../logic/bond';
+import { bondView, whisperView } from '../logic/bond';
 import Phaser from 'phaser';
 import { COLORS } from '../config';
 import { rosterOf, type DogData } from '../data/dogs';
@@ -113,6 +113,7 @@ export class TeamScene extends Phaser.Scene {
         isLobby: st.lobbyDogId === d.id,
         look: headLook(st, d.id),
         bond: bondView(st, d.id),
+        whispers: whisperView(st, d.id),
         onToggleTeam: () => {
           setState(toggleTeamMember(getState(), d.id));
           show();

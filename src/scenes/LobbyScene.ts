@@ -11,7 +11,17 @@ import { towerOpen } from '../logic/tower';
 import { codexClaimable } from '../logic/codex';
 import { bioOf } from '../data/bios';
 import { petLinesOf } from '../data/petLines';
-import { bondUpText, bondView, canPet, petDog, petLine } from '../logic/bond';
+import {
+  bondUpText,
+  bondView,
+  canPet,
+  heardCount,
+  hearWhisper,
+  petDog,
+  petLine,
+  saysOwnLine,
+  whisperToast,
+} from '../logic/bond';
 import { mallGiftReady } from '../logic/mall';
 import { mailPending } from '../logic/mail';
 import { ratVisible, ratWavesLeft } from '../logic/ratRaid';
@@ -291,6 +301,7 @@ export class LobbyScene extends Phaser.Scene {
       canPet: canPet(st, id, Date.now(), timeOptions()),
       line: this.petLineText,
       hit: this.petHit,
+      heard: heardCount(st, id),
     };
   }
 
@@ -327,12 +338,13 @@ export class LobbyScene extends Phaser.Scene {
     // 說一句話：好感度越高越黏人
     const times = this.petTimes.get(dogId) ?? 0;
     this.petTimes.set(dogId, times + 1);
-    this.petLineText = petLine(
-      bondView(getState(), dogId).level,
-      times,
-      bioOf(dogId)?.likes,
-      petLinesOf(dogId),
-    );
+    const own = petLinesOf(dogId);
+    this.petLineText = petLine(bondView(getState(), dogId).level, times, bioOf(dogId)?.likes, own);
+    // 說的是牠自己的悄悄話：記下來（T049），新的一句送一點骨頭幣
+    const heard = saysOwnLine(times, own)
+      ? hearWhisper(getState(), dogId)
+      : { state: getState(), fresh: 0, bones: 0 };
+    if (heard.fresh > 0) setState(heard.state);
     this.bubble?.destroy();
     const bubble = addText(this, x, y - 150 * scale - 4, this.petLineText, 15, COLORS.ink, true)
       .setOrigin(0.5, 1)
@@ -350,7 +362,12 @@ export class LobbyScene extends Phaser.Scene {
         if (this.bubble === bubble) this.bubble = null;
       },
     });
-    if (r.ups.length > 0) this.showToast(bondUpText(r.ups), 2600);
+    if (r.ups.length > 0 || heard.fresh > 0) {
+      this.showToast(
+        [bondUpText(r.ups), whisperToast(heard.fresh, heard.bones)].filter(Boolean).join('\n'),
+        2600,
+      );
+    }
     patchDebug({ lobby: { ...window.__WGZ__!.lobby!, bond: this.bondDebug() } });
   }
 
@@ -665,6 +682,7 @@ export class LobbyScene extends Phaser.Scene {
     const { w, h } = viewOf(this);
     this.toast = addText(this, w / 2, h * 0.18, text, 16, '#ffffff', true)
       .setOrigin(0.5)
+      .setAlign('center')
       .setBackgroundColor('#3b2a1acc')
       .setPadding(12, 6, 12, 6)
       .setDepth(90);
