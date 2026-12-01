@@ -25,7 +25,7 @@ test('每日小遊戲聞聞挖寶：選單、選狗、照味道挖、拿經驗�
   await openLobby(page, '?fast=1');
   await openTraining(page);
 
-  // 點「小遊戲」開選單：兩個小遊戲各一張卡，今天都還有獎勵
+  // 點「小遊戲」開選單：每個小遊戲各一張卡，今天都還有獎勵
   const t = (await wgz(page)).training!;
   expect(t.minigameButton.ready).toBe(true);
   expect(t.minigameMenu).toBeNull();
@@ -35,6 +35,7 @@ test('每日小遊戲聞聞挖寶：選單、選狗、照味道挖、拿經驗�
   expect(menu.games.map((g) => [g.id, g.ready])).toEqual([
     ['frisbee', true],
     ['dig', true],
+    ['match', true],
   ]);
   for (const r of [...menu.games, menu.close]) {
     expect(r.x).toBeGreaterThanOrEqual(0);
@@ -44,7 +45,8 @@ test('每日小遊戲聞聞挖寶：選單、選狗、照味道挖、拿經驗�
     expect(r.height).toBeGreaterThanOrEqual(40);
   }
   expect(menu.games[0].y + menu.games[0].height).toBeLessThanOrEqual(menu.games[1].y);
-  expect(menu.games[1].y + menu.games[1].height).toBeLessThanOrEqual(menu.close.y);
+  expect(menu.games[1].y + menu.games[1].height).toBeLessThanOrEqual(menu.games[2].y);
+  expect(menu.games[2].y + menu.games[2].height).toBeLessThanOrEqual(menu.close.y);
   await page.screenshot({ path: 'artifacts/screenshots/landscape/dig-menu.png' });
   // 關掉再開、選聞聞挖寶
   await tap(page, menu.close);
@@ -163,6 +165,7 @@ test('每日小遊戲聞聞挖寶：選單、選狗、照味道挖、拿經驗�
   expect((await wgz(page)).training!.minigameMenu!.games.map((g) => [g.id, g.ready])).toEqual([
     ['frisbee', true],
     ['dig', false],
+    ['match', true],
   ]);
   await page.screenshot({ path: 'artifacts/screenshots/landscape/dig-menu-played.png' });
 

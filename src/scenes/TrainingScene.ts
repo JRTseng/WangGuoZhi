@@ -608,10 +608,12 @@ export class TrainingScene extends Phaser.Scene {
     this.stopHold();
     const st = getState();
     const now = Date.now();
-    const cardH = 78;
+    // 三張卡要放得進橫式畫面，所以卡片矮一點
+    const cardH = 66;
+    const gap = 6;
     const { layer, box } = openModal(
       this,
-      { width: 460, height: 126 + MINIGAMES.length * (cardH + 8) },
+      { width: 460, height: 124 + MINIGAMES.length * (cardH + gap) },
       () => this.closeMenu(),
     );
     const cx = box.x + box.width / 2;
@@ -629,7 +631,7 @@ export class TrainingScene extends Phaser.Scene {
     const games = MINIGAMES.map((m, i) => {
       const r: Rect = {
         x: box.x + 16,
-        y: box.y + 68 + i * (cardH + 8),
+        y: box.y + 66 + i * (cardH + gap),
         width: box.width - 32,
         height: cardH,
       };
@@ -639,7 +641,7 @@ export class TrainingScene extends Phaser.Scene {
       g.lineStyle(2, COLORS.cardBorder, 1);
       g.fillRoundedRect(r.x, r.y, r.width, r.height, 12);
       g.strokeRoundedRect(r.x, r.y, r.width, r.height, 12);
-      const go: Rect = { x: r.x + r.width - 96, y: r.y + 16, width: 84, height: 46 };
+      const go: Rect = { x: r.x + r.width - 96, y: r.y + 10, width: 84, height: 46 };
       g.fillStyle(ready ? COLORS.harvest : COLORS.button, 1);
       g.fillRoundedRect(go.x, go.y, go.width, go.height, 12);
       const hit = this.add.container(r.x, r.y);
@@ -647,12 +649,12 @@ export class TrainingScene extends Phaser.Scene {
       hit.on('pointerup', () => this.scene.start(m.scene));
       layer.add([
         g,
-        addText(this, r.x + 14, r.y + 12, m.name, 18, COLORS.ink, true),
-        addText(this, r.x + 14, r.y + 38, wt(m.desc), 13, COLORS.inkSoft),
+        addText(this, r.x + 14, r.y + 7, m.name, 18, COLORS.ink, true),
+        addText(this, r.x + 14, r.y + 30, wt(m.desc), 13, COLORS.inkSoft),
         addText(
           this,
           r.x + 14,
-          r.y + 56,
+          r.y + 47,
           ready ? '今天還沒玩，有獎勵' : '今天玩過了，再玩沒有獎勵',
           12,
           ready ? '#2f7d32' : '#b5651d',

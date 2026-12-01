@@ -265,14 +265,17 @@ describe('聞聞挖寶：獎勵', () => {
 
   it('和接飛盤各算各的：玩了一個，另一個今天還是有獎勵', () => {
     const st = fresh();
-    expect(MINIGAMES.map((m) => m.id)).toEqual(['frisbee', 'dig']);
-    expect(minigamesReady(st, NOW, O)).toBe(2);
+    const ready = (s: GameState, id: string, now = NOW): boolean =>
+      MINIGAMES.find((m) => m.id === id)!.ready(s, now, O);
+    const all = minigamesReady(st, NOW, O);
+    expect(all).toBe(MINIGAMES.length);
     const a = finishDig(st, 'daer', runWith(1), NOW, createRng(1), O).state;
-    expect(minigamesReady(a, NOW, O)).toBe(1);
-    expect(MINIGAMES.find((m) => m.id === 'frisbee')!.ready(a, NOW, O)).toBe(true);
+    expect(minigamesReady(a, NOW, O)).toBe(all - 1);
+    expect(ready(a, 'dig')).toBe(false);
+    expect(ready(a, 'frisbee')).toBe(true);
     const b = finishFrisbee(a, 'daer', 3, NOW, createRng(1), O).state;
-    expect(minigamesReady(b, NOW, O)).toBe(0);
-    expect(minigamesReady(b, NOW + DAY, O)).toBe(2);
+    expect(minigamesReady(b, NOW, O)).toBe(all - 2);
+    expect(minigamesReady(b, NOW + DAY, O)).toBe(all);
   });
 
   it('評語', () => {

@@ -1,13 +1,14 @@
 import type { GameState } from '../state/gameState';
 import { digReady } from './dig';
 import { frisbeeReady } from './frisbee';
+import { matchReady } from './match';
 import type { TimeOptions } from './stamina';
 
 /**
- * 訓練場的每日小遊戲清單（T047）：訓練場右上角「小遊戲」點開會列出這幾個，
+ * 訓練場的每日小遊戲清單（T047、T050）：訓練場右上角「小遊戲」點開會列出這幾個，
  * 每個各自一天第一次玩有獎勵。之後要加新的小遊戲，往這裡加一筆就會出現在選單上。
  */
-export type MinigameId = 'frisbee' | 'dig';
+export type MinigameId = 'frisbee' | 'dig' | 'match';
 
 export interface MinigameDef {
   id: MinigameId;
@@ -34,6 +35,13 @@ export const MINIGAMES: readonly MinigameDef[] = [
     desc: '照狗狗聞到的味道，挖出埋起來的寶物',
     scene: 'DigScene',
     ready: digReady,
+  },
+  {
+    id: 'match',
+    name: '翻牌找夥伴',
+    desc: '一次翻兩張牌，記住位置把一樣的夥伴配成一對',
+    scene: 'MatchScene',
+    ready: matchReady,
   },
 ];
 
