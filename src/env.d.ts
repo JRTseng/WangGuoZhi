@@ -83,6 +83,45 @@ interface WgzDebugState {
       WgzRect
     >;
   };
+  /** 每日小遊戲「翻牌找夥伴」（T050） */
+  match?: {
+    /** 最後一次翻完到結算跳出來之間還是 play */
+    phase: 'intro' | 'play' | 'result';
+    /** 今天還有沒有獎勵可拿 */
+    ready: boolean;
+    dogId: string;
+    best: number;
+    total: number;
+    /** 今天的經驗獎勵範圍（一對都沒配成～全部配成） */
+    reward: { min: number; max: number };
+    /** 開始前的選狗格子與「開始」按鈕 */
+    pick: ({ id: string; selected: boolean } & WgzRect)[];
+    start: WgzRect;
+    /** 桌上每一張牌 */
+    cells: WgzRect[];
+    /** 每一張牌是第幾號夥伴（給測試用，蓋著的時候畫面上看不到） */
+    faces: number[];
+    /** 第幾號是哪個夥伴 */
+    faceIds: string[];
+    /** 每一張牌現在是不是翻開的（配成的、剛翻的第一張、上一次沒配成的兩張） */
+    up: boolean[];
+    /** 這一次已經翻開的第一張，沒有是 null */
+    first: number | null;
+    found: number;
+    left: number;
+    result: {
+      found: number;
+      tries: number;
+      rewarded: boolean;
+      newBest: boolean;
+      exp: number;
+      fromLevel: number;
+      toLevel: number;
+      snack: { id: string; amount: number } | null;
+      again: WgzRect;
+      back: WgzRect;
+    } | null;
+  };
   /** 每日小遊戲「聞聞挖寶」（T047） */
   dig?: {
     /** 最後一下挖完到結算跳出來之間還是 play */
@@ -387,7 +426,7 @@ interface WgzDebugState {
     minigameButton: { ready: boolean } & WgzRect;
     /** 點「小遊戲」開的選單（T047）：每個小遊戲一張卡（點了就進去）、今天還有沒有獎勵 */
     minigameMenu: {
-      games: ({ id: 'frisbee' | 'dig'; ready: boolean } & WgzRect)[];
+      games: ({ id: 'frisbee' | 'dig' | 'match'; ready: boolean } & WgzRect)[];
       close: WgzRect;
     } | null;
     list: WgzRect;
