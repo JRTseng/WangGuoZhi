@@ -31,6 +31,7 @@ import { MAX_LEVEL, STAR_MAX, expNeeded, initialProgress, levelCapForStar } from
 import { cleanSkillLine } from './skillShow';
 import { DRILL_MAX } from './training';
 import { sanitizeDig } from './dig';
+import { isVolumeLevel } from './volume';
 import { sanitizeMatch } from './match';
 import { sanitizeFrisbee } from './frisbee';
 import { sanitizeLord } from './lord';
@@ -243,6 +244,8 @@ function settings(v: unknown, fallback: Settings): Settings {
     voice: bool(v.voice, fallback.voice),
     music: bool(v.music, fallback.music),
     sfx: bool(v.sfx, fallback.sfx),
+    musicVolume: isVolumeLevel(v.musicVolume) ? v.musicVolume : fallback.musicVolume,
+    sfxVolume: isVolumeLevel(v.sfxVolume) ? v.sfxVolume : fallback.sfxVolume,
     push: bool(v.push, fallback.push),
     quality,
     effects: bool(v.effects, fallback.effects),

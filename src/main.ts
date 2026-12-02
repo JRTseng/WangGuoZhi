@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { COLORS } from './config';
+import { findStage } from './data/regions';
 import { musicForScene } from './logic/music';
 import { shouldRotate, unrotatePoint } from './logic/orientation';
 import { renderScale } from './logic/resolution';
@@ -112,7 +113,11 @@ window.__WGZ_GAME__ = game;
 initAudio();
 game.events.once(Phaser.Core.Events.READY, () => {
   for (const s of game.scene.scenes) {
-    s.events.on(Phaser.Scenes.Events.CREATE, () => setMusic(musicForScene(s.scene.key)));
+    s.events.on(Phaser.Scenes.Events.CREATE, () => {
+      // 對手有頭目（章末頭目、登天塔、老鼠幫）就播頭目曲（T051）
+      const ticket = s.scene.key === 'BattleScene' ? getState().pending : null;
+      setMusic(musicForScene(s.scene.key, !!(ticket && findStage(ticket.stageId)?.boss)));
+    });
     // 每個場景開始時把鏡頭放大成解析度倍數（T008）；已經開始的開機畫面補做一次
     s.events.on(Phaser.Scenes.Events.START, () => fitCamera(s));
     fitCamera(s);

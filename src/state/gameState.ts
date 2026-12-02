@@ -9,6 +9,7 @@ import type { ThemeId } from '../data/regions';
 import { INITIAL_RESOURCES, type Resources } from '../data/resources';
 import type { BattleDog } from '../logic/battle';
 import { initialProgress, type DogExpGain } from '../logic/leveling';
+import { DEFAULT_VOLUME, type VolumeLevel } from '../logic/volume';
 import { DEFAULT_TRAINING_SORT, type TrainingSortKey } from '../logic/trainingSort';
 
 /**
@@ -283,6 +284,9 @@ export interface Settings {
   music: boolean;
   /** 音效（點按、攻擊、勝利等） */
   sfx: boolean;
+  /** 音樂與音效的音量（T051）：小／中／大，「中」是原本的音量 */
+  musicVolume: VolumeLevel;
+  sfxVolume: VolumeLevel;
   push: boolean;
   quality: Quality;
   /** 戰鬥特效：關掉後大絕招不播喊招字卡與招式特效，打起來比較快也比較省電 */
@@ -414,6 +418,8 @@ export function createInitialState(now: number = Date.now()): GameState {
       voice: true,
       music: true,
       sfx: true,
+      musicVolume: DEFAULT_VOLUME,
+      sfxVolume: DEFAULT_VOLUME,
       push: false,
       quality: 'high',
       effects: true,

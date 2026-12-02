@@ -56,6 +56,8 @@ test('帳號與設定：開關、畫質、優惠碼', async ({ page }) => {
     voice: true,
     music: true,
     sfx: true,
+    musicVolume: 2,
+    sfxVolume: 2,
     push: false,
     quality: 'high',
     effects: true,
@@ -80,7 +82,7 @@ test('帳號與設定：開關、畫質、優惠碼', async ({ page }) => {
   ])
     expect(st.rects[k], k).toBeTruthy();
 
-  await tap(page, st.rects.music);
+  await tap(page, st.rects.music, 0.2);
   await page.waitForFunction(() => window.__WGZ__?.settings?.values.music === false);
   await tap(page, st.rects.low);
   await page.waitForFunction(() => window.__WGZ__?.settings?.values.quality === 'low');

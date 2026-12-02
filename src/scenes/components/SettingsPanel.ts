@@ -11,6 +11,8 @@ import { installMode, promptInstall } from './install';
 import { closeSaveTransfer, openSaveTransfer } from './SaveTransfer';
 import { INSTALL_CANCEL_TEXT, INSTALL_DONE_TEXT, IOS_INSTALL_HINT } from '../../logic/pwa';
 import { lordExpNeeded, lordTitle } from '../../logic/lord';
+import { nextVolume, volumeText } from '../../logic/volume';
+import { playSfx } from './audio';
 
 /** 官方連結（目前先指向 GitHub 專案頁與 Issues） */
 export const OFFICIAL_URL = 'https://github.com/JRTseng/WangGuoZhi';
@@ -19,8 +21,13 @@ export const FORUM_URL = 'https://github.com/JRTseng/WangGuoZhi/issues';
 const QUALITY_LABEL: Record<Quality, string> = { low: '低', medium: '中', high: '高' };
 
 type ToggleKey = 'voice' | 'music' | 'sfx' | 'push' | 'effects' | 'skipBattle';
+/** 音量按鈕（T051）：音樂、音效那兩列各一顆 */
+type VolumeKey = 'musicVolume' | 'sfxVolume';
+const VOLUME_OF: Partial<Record<ToggleKey, VolumeKey>> = { music: 'musicVolume', sfx: 'sfxVolume' };
+
 type Key =
   | ToggleKey
+  | VolumeKey
   | Quality
   | 'site'
   | 'forum'
@@ -33,7 +40,7 @@ type Key =
 
 /**
  * 左上角「帳號與設定」面板：語音、音樂、音效、推播、略過戰鬥畫面開關，畫質，官方連結、討論區、優惠碼。
- * 音樂與音效的開關一切就生效（T016）；語音／推播目前只記住開關，還沒有實際功能。畫質會影響場景裡會動的東西。
+ * 音樂與音效的開關一切就生效（T016），各有一顆音量按鈕（T051）；語音／推播目前只記住開關，還沒有實際功能。畫質會影響場景裡會動的東西。
  * 直式單欄、橫式左右兩欄。
  */
 export class SettingsPanel {
@@ -320,6 +327,35 @@ export class SettingsPanel {
     hit.on('pointerup', () => this.update({ [key]: !on } as Partial<Settings>, false));
     this.layer.add([c, hit]);
     this.rects[key] = row;
+
+    // 音樂、音效：開關左邊多一顆音量，按一下換「小 → 中 → 大」（T051）；疊在整列上面，按它不會切到開關
+    const volKey = VOLUME_OF[key];
+    if (!volKey) return;
+    const level = s[volKey];
+    // 可點範圍是整列的高度（T008：至少 35），畫出來的按鈕和開關一樣高
+    const vr = { x: sw.x - 10 - 94, y, width: 94, height: h };
+    const vc = this.scene.add.container(vr.x, vr.y);
+    const vg = this.scene.add.graphics();
+    vg.fillStyle(on ? 0x4f6d8a : 0xc9b79c, 1);
+    vg.fillRoundedRect(0, (h - sh) / 2, vr.width, sh, 10);
+    // 三格小長條：現在是第幾段就亮幾格
+    for (let i = 0; i < 3; i++) {
+      const bh = 6 + i * 4;
+      vg.fillStyle(0xffffff, i < level ? 1 : 0.3);
+      vg.fillRoundedRect(vr.width - 28 + i * 7, vr.height / 2 + 7 - bh, 5, bh, 1.5);
+    }
+    const vt = addText(this.scene, 8, vr.height / 2, volumeText(level), 14, '#ffffff', true);
+    vt.setOrigin(0, 0.5);
+    vc.add([vg, vt]);
+    // 上下左右緊貼著別的可點區域，不往外補
+    makeTapArea(vc, vr.width, vr.height, 0);
+    vc.on('pointerup', () => {
+      this.update({ [volKey]: nextVolume(level) } as Partial<Settings>, false);
+      // 換了音效的音量就響一聲，聽得出現在多大聲
+      if (volKey === 'sfxVolume') playSfx('equip');
+    });
+    this.layer.add(vc);
+    this.rects[volKey] = vr;
   }
 
   private pill(
