@@ -48,7 +48,7 @@ describe('parseScore', () => {
   });
 });
 
-describe('兩首曲子', () => {
+describe('三首曲子', () => {
   for (const track of Object.values(TRACKS)) {
     it(`〈${track.name}〉每個聲部都剛好 ${track.beats} 拍`, () => {
       for (const part of track.parts) {
@@ -73,6 +73,7 @@ describe('兩首曲子', () => {
   it('循環長度：短到不佔記憶體，長到不會一直聽到重複', () => {
     expect(trackSeconds(TRACKS.lobby)).toBeCloseTo(45.71, 1);
     expect(trackSeconds(TRACKS.battle)).toBeCloseTo(25.6, 1);
+    expect(trackSeconds(TRACKS.boss)).toBeCloseTo(29.09, 1);
   });
 
   it('和弦的音各自小聲一點', () => {
@@ -111,6 +112,13 @@ describe('eventsBetween', () => {
 });
 
 describe('musicForScene', () => {
+  it('對手有頭目的戰鬥播頭目曲，其他畫面不受影響', () => {
+    expect(musicForScene('BattleScene', true)).toBe('boss');
+    expect(musicForScene('BattleScene', false)).toBe('battle');
+    expect(musicForScene('LobbyScene', true)).toBe('lobby');
+    expect(musicForScene('BootScene', true)).toBeNull();
+  });
+
   it('戰鬥畫面播戰鬥曲，其他畫面播主頁那首，開機畫面不播', () => {
     expect(musicForScene('BattleScene')).toBe('battle');
     expect(musicForScene('LobbyScene')).toBe('lobby');

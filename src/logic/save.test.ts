@@ -131,7 +131,14 @@ describe('sanitizeState', () => {
           daer: { ...st.dogs.daer, level: 999, exp: 1e9, drillAttack: 99, drillDefense: -3 },
           heixuan: 'oops',
         },
-        settings: { ...st.settings, quality: 'ultra', battleSpeed: 9, voice: 'yes' },
+        settings: {
+          ...st.settings,
+          quality: 'ultra',
+          battleSpeed: 9,
+          voice: 'yes',
+          musicVolume: 7,
+          sfxVolume: 'big',
+        },
         stamina: { value: Number.NaN, updatedAt: 'x' },
       },
       NOW,
@@ -145,6 +152,9 @@ describe('sanitizeState', () => {
     expect(out.settings.quality).toBe('high');
     expect(out.settings.battleSpeed).toBe(1);
     expect(out.settings.voice).toBe(true);
+    // 音量（T051）認不得就補「中」
+    expect(out.settings.musicVolume).toBe(2);
+    expect(out.settings.sfxVolume).toBe(2);
     expect(out.stamina).toEqual({ value: 100, updatedAt: NOW });
   });
 

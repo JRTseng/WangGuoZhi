@@ -6,10 +6,10 @@
  * - 和弦用 `+` 連起來：`D3+F#3+A3:4`
  * - 拍數省略就是 1 拍；`|` 只是給人看的小節線，會被略過
  *
- * 兩首曲子都是本專案原創，用五聲音階寫的短循環。
+ * 三首曲子都是本專案原創，用五聲音階寫的短循環。
  */
 
-export type TrackId = 'lobby' | 'battle';
+export type TrackId = 'lobby' | 'battle' | 'boss';
 
 /** 音色：撥弦、笛、低音、墊底長音、大鼓、梆子 */
 export type VoiceId = 'pluck' | 'flute' | 'bass' | 'pad' | 'drum' | 'clack';
@@ -232,10 +232,76 @@ const BATTLE: Track = {
   ],
 };
 
-export const TRACKS: Readonly<Record<TrackId, Track>> = { lobby: LOBBY, battle: BATTLE };
+/** 頭目戰的低音：一小節四拍，根音與低八度輪流重重踩 */
+const stomp = (root: string, fifth: string) => `${root} ${root}:0.5 ${fifth}:0.5 ${root} ${fifth}`;
 
-/** 這個畫面播哪一首：戰鬥畫面播戰鬥曲，其他都播主頁那首；開機畫面不播 */
-export function musicForScene(sceneKey: string): TrackId | null {
+/** 頭目戰（T051）：〈王者壓境〉，E 羽五聲，比〈陣前鼓〉慢一點、沉一點，後半段加笛聲 */
+const BOSS: Track = {
+  id: 'boss',
+  name: '王者壓境',
+  bpm: 132,
+  beats: 64,
+  parts: [
+    {
+      voice: 'pluck',
+      gain: 0.44,
+      score: `
+        E4:0.5 E4:0.5 G4 A4 B4 | D5:1.5 B4:0.5 A4 G4
+        E4:0.5 E4:0.5 G4 A4 B4 | A4:0.5 G4:0.5 E4:3
+        E5:0.5 E5:0.5 D5 B4 D5 | E5:1.5 G5:0.5 E5 D5
+        B4:0.5 D5:0.5 E5 D5:0.5 B4:0.5 A4 | B4:3 -
+        G5 E5:0.5 D5:0.5 E5 B4 | A4:0.5 B4:0.5 D5 B4 A4
+        G5 E5:0.5 D5:0.5 E5 G5 | A5:2 G5:0.5 E5:0.5 D5
+        E5:0.5 D5:0.5 B4:0.5 A4:0.5 G4 A4 | B4:0.5 A4:0.5 G4:0.5 E4:0.5 D4 E4
+        G4:0.5 A4:0.5 B4:0.5 D5:0.5 E5:0.5 D5:0.5 B4:0.5 A4:0.5 | E4:3 -`,
+    },
+    {
+      voice: 'flute',
+      gain: 0.15,
+      score: `-:32
+        E5:4 | D5:4 | E5:2 G5:2 | A5:4
+        B4:4 | A4:4 | B4:2 D5:2 | E5:4`,
+    },
+    {
+      voice: 'bass',
+      gain: 0.46,
+      score: [
+        rep(stomp('E2', 'B2'), 4),
+        stomp('C2', 'G2'),
+        stomp('D2', 'A2'),
+        rep(stomp('E2', 'B2'), 2),
+        stomp('G2', 'D3'),
+        stomp('A2', 'E3'),
+        stomp('G2', 'D3'),
+        stomp('A2', 'E3'),
+        stomp('C2', 'G2'),
+        stomp('D2', 'A2'),
+        rep(stomp('E2', 'B2'), 2),
+      ].join(' '),
+    },
+    {
+      voice: 'pad',
+      gain: 0.22,
+      score: `
+        E3+B3:8 | E3+B3:8 | C3+G3:4 D3+A3:4 | E3+B3:8
+        G3+D4:4 A3+E4:4 | G3+D4:4 A3+E4:4 | C3+G3:4 D3+A3:4 | E3+B3:8`,
+    },
+    { voice: 'drum', gain: 0.66, score: rep('x x:0.5 x:0.5 x x', 16) },
+    { voice: 'clack', gain: 0.15, score: rep('- x:0.5 x:0.5', 32) },
+  ],
+};
+
+export const TRACKS: Readonly<Record<TrackId, Track>> = {
+  lobby: LOBBY,
+  battle: BATTLE,
+  boss: BOSS,
+};
+
+/**
+ * 這個畫面播哪一首：戰鬥畫面播戰鬥曲，對手有頭目就換成頭目曲（T051），其他都播主頁那首；開機畫面不播
+ */
+export function musicForScene(sceneKey: string, bossBattle = false): TrackId | null {
   if (sceneKey === 'BootScene') return null;
-  return sceneKey === 'BattleScene' ? 'battle' : 'lobby';
+  if (sceneKey !== 'BattleScene') return 'lobby';
+  return bossBattle ? 'boss' : 'battle';
 }

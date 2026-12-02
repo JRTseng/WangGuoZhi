@@ -7,6 +7,7 @@ import {
   type TrackId,
 } from '../../logic/music';
 import { SFX, sfxAllowed, sfxSeconds, type SfxId, type SfxTone } from '../../logic/sfx';
+import { volumeGain } from '../../logic/volume';
 import { getState } from '../../state/store';
 
 /**
@@ -16,6 +17,7 @@ import { getState } from '../../state/store';
  * - 音樂：每 50 毫秒把接下來 0.25 秒該響的音排進去；換曲時舊的淡出、新的接上。
  * - 每次排程都讀一次設定，所以「音樂」「音效」開關一切就生效。
  * - 切到別的分頁或鎖螢幕時暫停。
+ * - 音量（T051）：設定裡音樂、音效各有小／中／大，一樣每次排程都讀，改了馬上生效。
  */
 
 const MUSIC_VOLUME = 0.5;
@@ -24,11 +26,17 @@ const SFX_VOLUME = 0.7;
 const LOOKAHEAD = 0.25;
 const PUMP_MS = 50;
 
+/** 音樂、音效現在該多大聲（基本音量 × 設定的小／中／大） */
+const musicLevel = (): number => MUSIC_VOLUME * volumeGain(getState().settings.musicVolume);
+const sfxLevel = (): number => SFX_VOLUME * volumeGain(getState().settings.sfxVolume);
+
 interface Playing {
   id: TrackId;
   bus: GainNode;
   /** 這首從 AudioContext 的第幾秒開始算 */
   startAt: number;
+  /** 這條音量線現在設成多大聲（設定改了才重設） */
+  level: number;
   /** 已經排到第幾秒（從 startAt 算起） */
   until: number;
   events: NoteEvent[];
@@ -111,6 +119,8 @@ export function audioDebug(): NonNullable<WgzDebugState['audio']> {
     running: ctx?.state === 'running',
     sfxCount,
     lastSfx: lastSfxId,
+    musicGain: volumeGain(getState().settings.musicVolume),
+    sfxGain: volumeGain(getState().settings.sfxVolume),
   };
 }
 
@@ -137,11 +147,13 @@ function startTrack(id: TrackId): void {
   }
   const bus = ctx.createGain();
   bus.gain.value = 0;
-  bus.gain.setTargetAtTime(MUSIC_VOLUME, ctx.currentTime, 0.15);
+  const level = musicLevel();
+  bus.gain.setTargetAtTime(level, ctx.currentTime, 0.15);
   bus.connect(master);
   playing = {
     id,
     bus,
+    level,
     startAt: ctx.currentTime + 0.2,
     until: 0,
     events,
@@ -155,6 +167,13 @@ function pump(): void {
     if (playing && playing.id !== want) stopPlaying();
     if (!playing && want) startTrack(want);
     if (playing) {
+      // 設定裡的音量改了：跟著調（勝利樂句讓音樂暫時小聲的那一下不受影響，因為 level 沒變）
+      const level = musicLevel();
+      if (level !== playing.level) {
+        playing.level = level;
+        playing.bus.gain.cancelScheduledValues(ctx.currentTime);
+        playing.bus.gain.setTargetAtTime(level, ctx.currentTime, 0.08);
+      }
       const pos = ctx.currentTime - playing.startAt;
       // 分頁被放慢、排程落後時，過去的音就不補了
       const from = Math.max(playing.until, pos);
@@ -311,7 +330,7 @@ export function playSfx(id: SfxId): boolean {
   publish();
   if (!ctx || !master || ctx.state !== 'running') return false;
   const bus = ctx.createGain();
-  bus.gain.value = SFX_VOLUME;
+  bus.gain.value = sfxLevel();
   bus.connect(master);
   const base = ctx.currentTime + 0.005;
   for (const t of SFX[id]) playTone(ctx, t, base, bus);
@@ -320,8 +339,8 @@ export function playSfx(id: SfxId): boolean {
   if (playing && DUCKING.includes(id)) {
     const g = playing.bus.gain;
     g.cancelScheduledValues(ctx.currentTime);
-    g.setTargetAtTime(MUSIC_VOLUME * 0.3, ctx.currentTime, 0.05);
-    g.setTargetAtTime(MUSIC_VOLUME, ctx.currentTime + seconds + 0.2, 0.3);
+    g.setTargetAtTime(playing.level * 0.3, ctx.currentTime, 0.05);
+    g.setTargetAtTime(playing.level, ctx.currentTime + seconds + 0.2, 0.3);
   }
   return true;
 }

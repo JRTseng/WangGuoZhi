@@ -138,7 +138,7 @@ test('設定的「重新開始」要按兩次才會清除存檔', async ({ page 
   await tap(page, (await wgz(page)).settings!.rects.reset);
   await page.waitForFunction(() => window.__WGZ__?.settings?.resetArmed === true);
   await page.screenshot({ path: 'artifacts/screenshots/landscape/settings-reset-confirm.png' });
-  await tap(page, (await wgz(page)).settings!.rects.music);
+  await tap(page, (await wgz(page)).settings!.rects.music, 0.2);
   await page.waitForFunction(() => window.__WGZ__?.settings?.resetArmed === false);
   expect((await wgz(page)).stamina!.value).toBe(80);
 
