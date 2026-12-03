@@ -65,6 +65,17 @@ interface WgzDebugState {
       /** 主頁角色記下了幾句悄悄話（T049） */
       heard: number;
     };
+    /** 新手指引的橫幅（T052）：帶到第幾步、做完沒、橫幅與目標那一圈的位置；全部領完是 null */
+    guide?: {
+      index: number;
+      total: number;
+      id: string;
+      done: boolean;
+      label: string;
+      action: string;
+      rect: WgzRect;
+      ring: WgzRect | null;
+    } | null;
     buttons: Record<
       | 'account'
       | 'faction'

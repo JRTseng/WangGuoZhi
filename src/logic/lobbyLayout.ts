@@ -37,6 +37,8 @@ export interface LobbyLayout {
   auto: Rect;
   /** 自動出征有結果時，狗狗頭上的「看結果」提示 */
   autoBanner: Rect;
+  /** 新手指引的橫幅（T052）：全部領完就不畫 */
+  guide: Rect;
   story: Rect;
   miniCards: Record<MiniCardKey, Rect>;
   dog: { x: number; y: number; scale: number };
@@ -118,6 +120,8 @@ function landscapeLayout(w: number, h: number): LobbyLayout {
     },
     auto: { x: cx + cw - 8 - autoW, y: top + expH - statusH - 6, width: autoW, height: statusH },
     autoBanner: bannerAbove(dog),
+    // 帳號卡下面、左選單與右上小圖示之間的那一條
+    guide: { x: m + menuW + 12, y: 86, width: sc[0].x - 8 - (m + menuW + 12), height: 30 },
     story,
     miniCards: {
       event: { x: cx, y: my, width: mw, height: miniH },
@@ -180,6 +184,7 @@ function portraitLayout(w: number, h: number): LobbyLayout {
     },
     auto: { x: m + cw - 8 - autoW, y: expY + expH - statusH - 8, width: autoW, height: statusH },
     autoBanner: bannerAbove(dog),
+    guide: { x: m + ms + 12, y: 162, width: w - m * 2 - ms - 12, height: 34 },
     story: { x: m, y: rowY, width: storyW, height: rowH },
     miniCards: {
       event: { x: m + storyW + gap, y: rowY, width: miniW, height: rowH },
@@ -189,10 +194,10 @@ function portraitLayout(w: number, h: number): LobbyLayout {
   };
 }
 
-/** 狗狗頭上的提示條位置 */
+/** 狗狗頭上的提示條位置（貼著頭頂，上面那一條留給新手指引） */
 function bannerAbove(dog: { x: number; y: number; scale: number }): Rect {
   const width = 220;
-  return { x: dog.x - width / 2, y: dog.y - 150 * dog.scale - 60, width, height: 36 };
+  return { x: dog.x - width / 2, y: dog.y - 150 * dog.scale - 44, width, height: 36 };
 }
 
 /** 版面上所有可點的區塊（給測試檢查重疊與出界） */
@@ -207,6 +212,7 @@ export function tappableRects(L: LobbyLayout): Record<string, Rect> {
     status: L.status,
     auto: L.auto,
     autoBanner: L.autoBanner,
+    guide: L.guide,
     story: L.story,
     ...L.miniCards,
   };
