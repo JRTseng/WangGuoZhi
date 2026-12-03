@@ -9,6 +9,15 @@ import { claimableCount, countQuest } from '../logic/quests';
 import { markSigninShown, signinPopup, signinPopupFromSearch, signinReady } from '../logic/signin';
 import { towerOpen } from '../logic/tower';
 import { codexClaimable } from '../logic/codex';
+import {
+  claimGuide,
+  guideAction,
+  guideClaimText,
+  guideLabel,
+  guideView,
+  type GuideTarget,
+} from '../logic/guide';
+import { wt } from '../data/worldText';
 import { bioOf } from '../data/bios';
 import { petLinesOf } from '../data/petLines';
 import {
@@ -49,6 +58,7 @@ import {
 import { STAMINA_MAX, limits, msUntilNextPoint, staminaText } from '../logic/stamina';
 import { teamPower } from '../logic/team';
 import { acknowledgeLoad, getState, saveStatus, setState, tick, timeOptions } from '../state/store';
+import { playSfx } from './components/audio';
 import { Button } from './components/Button';
 import { drawDogHead } from './components/dogArt';
 import { DogSprite, HURT_ACTIONS } from './components/DogSprite';
@@ -114,6 +124,10 @@ export class LobbyScene extends Phaser.Scene {
   private petLineText = '';
   /** 這次進主頁每個角色被摸了幾次：第一下說牠自己的悄悄話（T048） */
   private petTimes = new Map<string, number>();
+  /** 新手指引（T052）：橫幅、目標按鈕外面那一圈、現在畫的是哪一步 */
+  private guideBox: Phaser.GameObjects.Container | null = null;
+  private guideRing: Phaser.GameObjects.Graphics | null = null;
+  private guideKey = '';
 
   constructor() {
     super('LobbyScene');
@@ -129,6 +143,9 @@ export class LobbyScene extends Phaser.Scene {
     this.toast = null;
     this.bubble = null;
     this.resourceTexts = {};
+    this.guideBox = null;
+    this.guideRing = null;
+    this.guideKey = '';
     resetDebug(this);
 
     // 網址指定陣營（測試用）
@@ -154,6 +171,7 @@ export class LobbyScene extends Phaser.Scene {
     delete buttons.status;
     delete buttons.auto;
     delete buttons.autoBanner;
+    delete buttons.guide;
     // 老鼠幫的按鈕只有活動時段才畫
     if (!ratVisible(getState(), Date.now(), timeOptions())) delete buttons.rats;
     patchDebug({
@@ -172,6 +190,7 @@ export class LobbyScene extends Phaser.Scene {
       result: null,
     });
 
+    this.drawGuide();
     this.refresh();
     this.time.addEvent({ delay: REFRESH_MS, loop: true, callback: () => this.refresh() });
 
@@ -369,6 +388,134 @@ export class LobbyScene extends Phaser.Scene {
       );
     }
     patchDebug({ lobby: { ...window.__WGZ__!.lobby!, bond: this.bondDebug() } });
+  }
+
+  // ---- 新手指引（T052） ----
+
+  /** 這一步要去的地方：主頁上哪一塊、點橫幅的時候做什麼 */
+  private guideSpot(target: GuideTarget): { rect: Rect; go: () => void } {
+    const L = this.layout;
+    switch (target) {
+      case 'expedition':
+        return { rect: L.expeditionCard, go: () => this.scene.start('CampaignScene') };
+      case 'recruit':
+        return { rect: L.shortcuts.recruit, go: () => this.scene.start('RecruitScene') };
+      case 'team':
+        return { rect: L.menu.team, go: () => this.scene.start('TeamScene') };
+      case 'train':
+        return { rect: L.miniCards.train, go: () => this.scene.start('TrainingScene') };
+      case 'bag':
+        return { rect: L.menu.bag, go: () => this.scene.start('GearScene') };
+      case 'quest':
+        return { rect: L.menu.quest, go: () => this.scene.start('QuestScene') };
+      case 'reward':
+        return { rect: L.shortcuts.reward, go: () => this.scene.start('SigninScene') };
+      case 'pet':
+        return { rect: this.petHit, go: () => this.showToast('點一下中間的夥伴，摸摸牠', 2200) };
+    }
+  }
+
+  /**
+   * 畫新手指引的橫幅：左邊寫現在這一步，右邊一顆「前往」或「領取」。
+   * 還沒做完時，要去的那顆按鈕外面多一圈會閃的金框。全部領完就不畫。
+   */
+  private drawGuide(): void {
+    this.guideBox?.destroy();
+    this.guideRing?.destroy();
+    this.guideBox = null;
+    this.guideRing = null;
+    const v = guideView(getState());
+    this.guideKey = v ? `${v.index}:${v.done}` : 'none';
+    if (!v) {
+      this.patchGuideDebug();
+      return;
+    }
+    const r = this.layout.guide;
+    const spot = this.guideSpot(v.step.target);
+    const c = this.add.container(r.x, r.y).setDepth(6);
+    const g = this.add.graphics();
+    // 做完了整條變金色，提醒可以領
+    drawPanel(g, 0, 0, r.width, r.height, r.height / 2, v.done ? 0x8a5a1a : LOBBY.panel, 0.92);
+    if (v.done) {
+      g.lineStyle(2, LOBBY.gold, 1);
+      g.strokeRoundedRect(1, 1, r.width - 2, r.height - 2, r.height / 2 - 1);
+    }
+    const action = guideAction(v);
+    const pillW = v.done ? 54 : 64;
+    const px = r.width - pillW - 4;
+    g.fillStyle(v.done ? COLORS.harvest : LOBBY.gold, 1);
+    g.fillRoundedRect(px, 4, pillW, r.height - 8, (r.height - 8) / 2);
+    c.add([
+      g,
+      addText(this, 14, r.height / 2, wt(guideLabel(v)), 13, LOBBY.text, true).setOrigin(0, 0.5),
+      addText(
+        this,
+        px + pillW / 2,
+        r.height / 2,
+        action,
+        13,
+        v.done ? '#ffffff' : '#5a3a1c',
+        true,
+      ).setOrigin(0.5),
+    ]);
+    makeTapArea(c, r.width, r.height);
+    c.on('pointerup', () => this.tapGuide());
+    this.guideBox = c;
+    if (v.done) {
+      this.tweens.add({ targets: c, alpha: 0.82, duration: 700, yoyo: true, repeat: -1 });
+    } else {
+      // 目標外面那一圈
+      const t = spot.rect;
+      const ring = this.add.graphics().setDepth(6);
+      ring.lineStyle(3, 0xfff1b8, 1);
+      ring.strokeRoundedRect(t.x - 4, t.y - 4, t.width + 8, t.height + 8, 14);
+      ring.lineStyle(1.5, 0xb5651d, 1);
+      ring.strokeRoundedRect(t.x - 6, t.y - 6, t.width + 12, t.height + 12, 16);
+      this.tweens.add({ targets: ring, alpha: 0.2, duration: 650, yoyo: true, repeat: -1 });
+      this.guideRing = ring;
+    }
+    this.patchGuideDebug();
+  }
+
+  private patchGuideDebug(): void {
+    const lobby = window.__WGZ__?.lobby;
+    if (!lobby) return;
+    const v = guideView(getState());
+    patchDebug({
+      lobby: {
+        ...lobby,
+        guide: v
+          ? {
+              index: v.index,
+              total: v.total,
+              id: v.step.id,
+              done: v.done,
+              label: wt(guideLabel(v)),
+              action: guideAction(v),
+              rect: this.layout.guide,
+              ring: v.done ? null : this.guideSpot(v.step.target).rect,
+            }
+          : null,
+      },
+    });
+  }
+
+  /** 點橫幅：做完了就領禮物（連著做完的一起領），還沒做完就帶去做 */
+  private tapGuide(): void {
+    if (this.busyWithPanel) return;
+    const v = guideView(getState());
+    if (!v) return;
+    if (!v.done) {
+      this.guideSpot(v.step.target).go();
+      return;
+    }
+    const r = claimGuide(getState());
+    if (r.count === 0) return;
+    setState(r.state);
+    playSfx('levelup');
+    this.showToast(guideClaimText(r.count, r.reward, r.finished), r.finished ? 3200 : 2200);
+    this.drawGuide();
+    this.refresh();
   }
 
   /** 左上：大頭像（金框）+ 城主等級 + 總戰力 */
@@ -857,6 +1004,9 @@ export class LobbyScene extends Phaser.Scene {
       window.__WGZ__.lobby.mailReady = mailReady;
     }
     this.expeditionCard.setSubtitle(this.nextStageLabel());
+    // 新手指引（T052）：這一步做完了、或換了一步，橫幅重畫
+    const gv = guideView(state);
+    if ((gv ? `${gv.index}:${gv.done}` : 'none') !== this.guideKey) this.drawGuide();
 
     // 體力條：數字 + 下一點還要多久，上面一條細細的進度
     const r = this.layout.status;

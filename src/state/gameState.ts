@@ -1,5 +1,6 @@
 import type { HomeState } from '../logic/home';
 import type { CodexState } from '../logic/codex';
+import type { GuideState } from '../logic/guide';
 import type { MallState } from '../logic/mall';
 import type { BondState, BondUp } from '../logic/bond';
 import type { MailState } from '../logic/mail';
@@ -392,6 +393,8 @@ export interface GameState {
   mail: MailState;
   /** 好感度（T042）：每個角色累積多少、今天摸過誰（規則見 src/logic/bond.ts） */
   bond: BondState;
+  /** 新手指引（T052）：領過哪幾步的禮物（規則見 src/logic/guide.ts） */
+  guide: GuideState;
 }
 
 /** 體力上限；新遊戲從滿體力開始 */
@@ -464,5 +467,6 @@ export function createInitialState(now: number = Date.now()): GameState {
     mall: { day: '', bought: [] },
     mail: { read: [], claimed: [], deleted: [] },
     bond: { points: {}, day: '', petted: [], gifted: {}, faves: [], heard: {} },
+    guide: { claimed: [] },
   };
 }

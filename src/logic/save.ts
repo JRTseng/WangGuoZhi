@@ -38,6 +38,7 @@ import { sanitizeLord } from './lord';
 import { sanitizeQuests } from './quests';
 import { sanitizeSignin } from './signin';
 import { sanitizeCodex } from './codex';
+import { sanitizeGuide } from './guide';
 import { sanitizeMall } from './mall';
 import { sanitizeBond } from './bond';
 import { sanitizeMail } from './mail';
@@ -482,6 +483,8 @@ export function sanitizeState(raw: unknown, now: number): GameState {
     mail: sanitizeMail(raw.mail),
     // 好感度（T042）
     bond: sanitizeBond(raw.bond),
+    // 新手指引（T052）
+    guide: sanitizeGuide(raw.guide),
   };
 }
 
