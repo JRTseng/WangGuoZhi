@@ -6,7 +6,8 @@
 Jimmy 要加任務：在「待辦」加一行，格式 `- [ ] Txxx 任務名稱（一句話目標）`，規格檔可以之後再補，AI 會先展開成規格再動工。
 
 ## 進行中
-（空）
+- [ ] T053 今日行程（新手指引帶完以後，主頁同一條橫幅改成「今天還有哪些事沒做」，一次帶一件、點了直接去，全部做完領小禮物）
+  - 交接：分支 `claude/project-thread-44crdh`。2026-12-05 夜間這一輪中途斷線，醒來已經超過 06:30 上限，只做了規則：`src/logic/today.ts`（簽到、摸摸、商城每日禮物、三個小遊戲、每日任務加碼、老鼠幫，全部做完領糧草 300＋骨頭幣 20）與存檔欄位 `today.claimed`（gameState.ts、save.ts 已接）。下一步：寫 `docs/specs/T053-今日行程.md` 與 `today.test.ts`；主頁 LobbyScene 在 `guideView` 回傳 null 時用同一格 `layout.guide` 畫今日行程橫幅（照 drawGuide 的寫法，點左邊開清單、版面用 `todayPanelLayout`）；`env.d.ts` 加 `lobby.today`；`tests/e2e/today.spec.ts` 與截圖；再跑 lint／test／build／shot 開正式 PR。
 
 ## 待辦（由上而下）
 - [ ] T009 第一輪手機實測回饋修正（由 Jimmy 填入具體項目）
