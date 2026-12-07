@@ -79,14 +79,17 @@ import { makeTapArea } from './components/hitArea';
 import { drawLobbyIcon, drawPanel, drawPaw } from './components/lobbyIcons';
 import { LOBBY, LobbyCard, MenuItem, RoundShortcut } from './components/LobbyWidgets';
 import { PIXEL_SIZE } from '../logic/atmosphere';
+import { seasonOf, weatherLabel } from '../logic/weather';
 import { mixColor } from '../logic/sceneryShapes';
 import { Scenery } from './components/Scenery';
+import { drawWeatherIcon } from './components/weatherArt';
 import { SettingsPanel } from './components/SettingsPanel';
 import { StaminaShop } from './components/StaminaShop';
 import {
   addText,
   applyRenderScale,
   currentDayTime,
+  currentWeather,
   openModal,
   patchDebug,
   resetDebug,
@@ -109,6 +112,7 @@ const REFRESH_MS = 250;
 export class LobbyScene extends Phaser.Scene {
   private layout!: LobbyLayout;
   private scenery: Scenery | null = null;
+  private weatherChip: Phaser.GameObjects.Container | null = null;
   private dog!: DogSprite;
   private statusButton!: Button;
   private progressBar!: Phaser.GameObjects.Graphics;
@@ -203,6 +207,8 @@ export class LobbyScene extends Phaser.Scene {
         background: getState().backgroundId,
         backgroundMoving: this.scenery?.moving ?? 0,
         dayTime: this.scenery?.time ?? 'day',
+        weather: this.scenery?.weather ?? 'clear',
+        weatherLabel: this.weatherText(),
         lord: { ...getState().lord, title: lordTitle(getState().lord.level) },
         bond: this.bondDebug(),
         buttons: buttons as NonNullable<WgzDebugState['lobby']>['buttons'],
@@ -262,13 +268,22 @@ export class LobbyScene extends Phaser.Scene {
       landscape ? 0.6 : 0.5,
       // 主頁的光線跟著手機的時間：清晨、白天、黃昏、夜晚
       currentDayTime(),
+      // 天氣跟著季節與日子換（T054）
+      currentWeather(st.backgroundId),
     );
     this.scenery.setDepth(-10);
+    this.drawWeatherChip();
     this.lightDog();
     const lobby = window.__WGZ__?.lobby;
     if (lobby)
       patchDebug({
-        lobby: { ...lobby, backgroundMoving: this.scenery.moving, dayTime: this.scenery.time },
+        lobby: {
+          ...lobby,
+          backgroundMoving: this.scenery.moving,
+          dayTime: this.scenery.time,
+          weather: this.scenery.weather,
+          weatherLabel: this.weatherText(),
+        },
       });
   }
 
@@ -840,6 +855,41 @@ export class LobbyScene extends Phaser.Scene {
     ]);
     makeTapArea(c, r.width, r.height);
     c.on('pointerup', () => this.openSettings());
+  }
+
+  /** 季節與天氣那一行字（T054），例：「冬・下雪」 */
+  private weatherText(): string {
+    return weatherLabel(seasonOf(Date.now(), timeOptions()), this.scenery?.weather ?? 'clear');
+  }
+
+  /** 天氣小牌子（T054）：陣營徽章右邊，一個小圖示加「冬・下雪」；換背景時跟著重畫 */
+  private drawWeatherChip(): void {
+    this.weatherChip?.destroy();
+    const f = this.layout.faction;
+    const weather = this.scenery?.weather ?? 'clear';
+    const label = addText(
+      this,
+      f.height + 2,
+      f.height / 2,
+      this.weatherText(),
+      13,
+      LOBBY.text,
+      true,
+    );
+    label.setOrigin(0, 0.5);
+    const width = Math.ceil(f.height + 2 + label.width + 12);
+    const c = this.add.container(f.x + f.width + 8, f.y);
+    const g = this.add.graphics();
+    drawPanel(g, 0, 0, width, f.height, f.height / 2, LOBBY.panel, 0.78);
+    drawWeatherIcon(g, f.height / 2, f.height / 2, weather);
+    c.add([g, label]);
+    // 排在場景上面、其他介面下面：開著設定面板換畫質重畫時才不會蓋到面板
+    c.setDepth(-5);
+    makeTapArea(c, width, f.height);
+    c.on('pointerup', () => {
+      if (!this.busyWithPanel) this.showToast('天氣跟著季節與時段變化', 2200);
+    });
+    this.weatherChip = c;
   }
 
   /** 陣營徽章（T029）：帳號卡旁邊，寫著汪國或喵國，點了去陣營積分戰（T030） */

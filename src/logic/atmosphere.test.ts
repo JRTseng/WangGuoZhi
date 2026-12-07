@@ -47,7 +47,8 @@ describe('moodAt', () => {
   const keys = Object.keys(MOODS) as MoodKey[];
 
   it('白天不改場景自己的氣氛', () => {
-    for (const k of keys) expect(moodAt(k, 'day')).toEqual({ ...MOODS[k], tint: 0xffffff });
+    for (const k of keys)
+      expect(moodAt(k, 'day')).toEqual({ ...MOODS[k], tint: 0xffffff, bloom: 1 });
   });
 
   it('本來就是晚上的場景，什麼時段都一樣', () => {
