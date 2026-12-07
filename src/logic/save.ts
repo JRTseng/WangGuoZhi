@@ -39,6 +39,7 @@ import { sanitizeQuests } from './quests';
 import { sanitizeSignin } from './signin';
 import { sanitizeCodex } from './codex';
 import { sanitizeGuide } from './guide';
+import { sanitizeToday } from './today';
 import { sanitizeMall } from './mall';
 import { sanitizeBond } from './bond';
 import { sanitizeMail } from './mail';
@@ -485,6 +486,8 @@ export function sanitizeState(raw: unknown, now: number): GameState {
     bond: sanitizeBond(raw.bond),
     // 新手指引（T052）
     guide: sanitizeGuide(raw.guide),
+    // 今日行程（T053）
+    today: sanitizeToday(raw.today),
   };
 }
 

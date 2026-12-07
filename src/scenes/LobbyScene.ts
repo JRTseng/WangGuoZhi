@@ -32,6 +32,19 @@ import {
   whisperToast,
 } from '../logic/bond';
 import { mallGiftReady } from '../logic/mall';
+import { MINIGAMES } from '../logic/minigames';
+import {
+  claimToday,
+  todayAction,
+  todayClaimText,
+  todayLabel,
+  todayPanelLayout,
+  todayView,
+  todayVisible,
+  type TodayTarget,
+  type TodayView,
+} from '../logic/today';
+import { rewardText } from '../logic/quests';
 import { mailPending } from '../logic/mail';
 import { ratVisible, ratWavesLeft } from '../logic/ratRaid';
 import { bodyScale } from '../logic/dogSize';
@@ -128,6 +141,11 @@ export class LobbyScene extends Phaser.Scene {
   private guideBox: Phaser.GameObjects.Container | null = null;
   private guideRing: Phaser.GameObjects.Graphics | null = null;
   private guideKey = '';
+  /** 今日行程（T053）：清單視窗、橫幅右邊那顆的位置 */
+  private todayPanel: Phaser.GameObjects.Container | null = null;
+  private todayPanelDebug: NonNullable<
+    NonNullable<NonNullable<WgzDebugState['lobby']>['today']>['panel']
+  > | null = null;
 
   constructor() {
     super('LobbyScene');
@@ -146,6 +164,8 @@ export class LobbyScene extends Phaser.Scene {
     this.guideBox = null;
     this.guideRing = null;
     this.guideKey = '';
+    this.todayPanel = null;
+    this.todayPanelDebug = null;
     resetDebug(this);
 
     // 網址指定陣營（測試用）
@@ -425,11 +445,14 @@ export class LobbyScene extends Phaser.Scene {
     this.guideBox = null;
     this.guideRing = null;
     const v = guideView(getState());
-    this.guideKey = v ? `${v.index}:${v.done}` : 'none';
+    this.guideKey = this.bannerKey();
     if (!v) {
       this.patchGuideDebug();
+      // 指引帶完以後，同一格換成今日行程（T053）
+      this.drawToday();
       return;
     }
+    this.patchTodayDebug();
     const r = this.layout.guide;
     const spot = this.guideSpot(v.step.target);
     const c = this.add.container(r.x, r.y).setDepth(6);
@@ -516,6 +539,260 @@ export class LobbyScene extends Phaser.Scene {
     this.showToast(guideClaimText(r.count, r.reward, r.finished), r.finished ? 3200 : 2200);
     this.drawGuide();
     this.refresh();
+  }
+
+  // ---- 今日行程（T053） ----
+
+  /** 橫幅現在畫的是什麼；和上次不一樣就要重畫 */
+  private bannerKey(): string {
+    const st = getState();
+    const gv = guideView(st);
+    if (gv) return `${gv.index}:${gv.done}`;
+    const now = Date.now();
+    if (!todayVisible(st, now, timeOptions())) return 'none';
+    const v = todayView(st, now, timeOptions());
+    return `today:${v.rows.map((r) => (r.done ? 1 : 0)).join('')}:${v.next?.title ?? ''}`;
+  }
+
+  /** 這一件要去的地方：主頁上哪一塊、點了做什麼 */
+  private todaySpot(target: TodayTarget): { rect: Rect; go: () => void } {
+    const L = this.layout;
+    switch (target) {
+      case 'reward':
+        return { rect: L.shortcuts.reward, go: () => this.scene.start('SigninScene') };
+      case 'pet':
+        return { rect: this.petHit, go: () => this.showToast('點一下中間的夥伴，摸摸牠', 2200) };
+      case 'mall':
+        return { rect: L.shortcuts.shop, go: () => this.scene.start('MallScene') };
+      case 'quest':
+        return { rect: L.menu.quest, go: () => this.scene.start('QuestScene') };
+      case 'rats':
+        return { rect: L.shortcuts.rats, go: () => this.scene.start('RatScene') };
+      default: {
+        // 小遊戲：直接開那一個，玩完按返回回主頁
+        const game = MINIGAMES.find((m) => m.id === target)!;
+        return {
+          rect: L.miniCards.train,
+          go: () => this.scene.start(game.scene, { from: 'lobby' }),
+        };
+      }
+    }
+  }
+
+  /** 橫幅右邊那顆「前往」的位置（畫面座標） */
+  private todayPill(v: TodayView): Rect {
+    const r = this.layout.guide;
+    const pillW = v.next ? 64 : 54;
+    return { x: r.x + r.width - pillW - 4, y: r.y + 4, width: pillW, height: r.height - 8 };
+  }
+
+  /**
+   * 畫今日行程的橫幅（和新手指引同一格）：左邊寫下一件還沒做的事，右邊一顆「前往」；
+   * 點右邊那顆直接去，點左邊打開整張清單。全部做完整條變金色，點了領禮物；領完就收起來到隔天。
+   */
+  private drawToday(): void {
+    const st = getState();
+    const now = Date.now();
+    if (!todayVisible(st, now, timeOptions())) {
+      this.patchTodayDebug();
+      return;
+    }
+    const v = todayView(st, now, timeOptions());
+    const r = this.layout.guide;
+    const pill = this.todayPill(v);
+    const c = this.add.container(r.x, r.y).setDepth(6);
+    const g = this.add.graphics();
+    drawPanel(g, 0, 0, r.width, r.height, r.height / 2, v.complete ? 0x8a5a1a : LOBBY.panel, 0.92);
+    if (v.complete) {
+      g.lineStyle(2, LOBBY.gold, 1);
+      g.strokeRoundedRect(1, 1, r.width - 2, r.height - 2, r.height / 2 - 1);
+    }
+    g.fillStyle(v.complete ? COLORS.harvest : LOBBY.gold, 1);
+    g.fillRoundedRect(pill.x - r.x, 4, pill.width, pill.height, pill.height / 2);
+    c.add([
+      g,
+      addText(this, 14, r.height / 2, wt(todayLabel(v)), 13, LOBBY.text, true).setOrigin(0, 0.5),
+      addText(
+        this,
+        pill.x - r.x + pill.width / 2,
+        r.height / 2,
+        todayAction(v),
+        13,
+        v.complete ? '#ffffff' : '#5a3a1c',
+        true,
+      ).setOrigin(0.5),
+    ]);
+    makeTapArea(c, r.width, r.height);
+    c.on('pointerup', (p: Phaser.Input.Pointer) => this.tapToday(p.worldX >= pill.x - 6));
+    this.guideBox = c;
+    if (v.complete) {
+      this.tweens.add({ targets: c, alpha: 0.82, duration: 700, yoyo: true, repeat: -1 });
+    } else if (v.next) {
+      const t = this.todaySpot(v.next.target).rect;
+      const ring = this.add.graphics().setDepth(6);
+      ring.lineStyle(3, 0xfff1b8, 1);
+      ring.strokeRoundedRect(t.x - 4, t.y - 4, t.width + 8, t.height + 8, 14);
+      ring.lineStyle(1.5, 0xb5651d, 1);
+      ring.strokeRoundedRect(t.x - 6, t.y - 6, t.width + 12, t.height + 12, 16);
+      this.tweens.add({ targets: ring, alpha: 0.2, duration: 650, yoyo: true, repeat: -1 });
+      this.guideRing = ring;
+    }
+    this.patchTodayDebug();
+  }
+
+  private patchTodayDebug(): void {
+    const lobby = window.__WGZ__?.lobby;
+    if (!lobby) return;
+    const st = getState();
+    const now = Date.now();
+    if (guideView(st) || !todayVisible(st, now, timeOptions())) {
+      patchDebug({ lobby: { ...lobby, today: null } });
+      return;
+    }
+    const v = todayView(st, now, timeOptions());
+    patchDebug({
+      lobby: {
+        ...lobby,
+        today: {
+          done: v.done,
+          total: v.total,
+          complete: v.complete,
+          next: v.next?.id ?? null,
+          label: wt(todayLabel(v)),
+          action: todayAction(v),
+          rect: this.layout.guide,
+          go: this.todayPill(v),
+          ring: v.next ? this.todaySpot(v.next.target).rect : null,
+          panel: this.todayPanelDebug,
+        },
+      },
+    });
+  }
+
+  /** 點橫幅：全部做完就領禮物；還沒做完，點右邊那顆直接去做，點左邊打開清單 */
+  private tapToday(onPill: boolean): void {
+    if (this.busyWithPanel) return;
+    const v = todayView(getState(), Date.now(), timeOptions());
+    if (v.complete) {
+      this.claimTodayGift();
+      return;
+    }
+    if (onPill && v.next) this.todaySpot(v.next.target).go();
+    else this.openTodayPanel();
+  }
+
+  private claimTodayGift(): void {
+    const r = claimToday(getState(), Date.now(), timeOptions());
+    if (!r.ok) return;
+    setState(r.state);
+    playSfx('levelup');
+    this.showToast(todayClaimText(r.reward), 3000);
+    this.drawGuide();
+    this.refresh();
+  }
+
+  private closeTodayPanel(): void {
+    this.todayPanel?.destroy();
+    this.todayPanel = null;
+    this.todayPanelDebug = null;
+    this.patchTodayDebug();
+  }
+
+  /** 今日行程的清單：每一件做了沒，還沒做的右邊有「前往」 */
+  private openTodayPanel(): void {
+    if (this.busyWithPanel) return;
+    const v = todayView(getState(), Date.now(), timeOptions());
+    const P = todayPanelLayout(v.rows.length);
+    const { layer, box } = openModal(this, P.size, () => this.closeTodayPanel(), COLORS.harvest);
+    this.todayPanel = layer;
+    const at = (r: Rect): Rect => ({ ...r, x: box.x + r.x, y: box.y + r.y });
+    const cx = box.x + box.width / 2;
+    layer.add(
+      addText(
+        this,
+        cx,
+        box.y + 14,
+        `今日行程 ${v.done}／${v.total}`,
+        20,
+        COLORS.ink,
+        true,
+      ).setOrigin(0.5, 0),
+    );
+    const close = at(P.close);
+    const x = this.add.container(close.x, close.y);
+    x.add(
+      addText(this, close.width / 2, close.height / 2, '✕', 20, COLORS.inkSoft, true).setOrigin(
+        0.5,
+      ),
+    );
+    makeTapArea(x, close.width, close.height);
+    x.on('pointerup', () => this.closeTodayPanel());
+    layer.add(x);
+    const rows = v.rows.map((row, i) => {
+      const r = at(P.rows[i]);
+      const go = at(P.go[i]);
+      const g = this.add.graphics();
+      g.fillStyle(row.done ? 0xeaf3df : 0xffffff, 1);
+      g.lineStyle(2, row.done ? 0x9cc27f : COLORS.cardBorder, 1);
+      g.fillRoundedRect(r.x, r.y, r.width, r.height, 10);
+      g.strokeRoundedRect(r.x, r.y, r.width, r.height, 10);
+      layer.add([
+        g,
+        addText(
+          this,
+          r.x + 12,
+          r.y + r.height / 2,
+          wt(row.short),
+          14,
+          row.done ? COLORS.inkSoft : COLORS.ink,
+          true,
+        ).setOrigin(0, 0.5),
+      ]);
+      if (row.done) {
+        layer.add(
+          addText(
+            this,
+            go.x + go.width / 2,
+            go.y + go.height / 2,
+            '✓ 完成',
+            13,
+            '#2f7d32',
+            true,
+          ).setOrigin(0.5),
+        );
+      } else {
+        const label = row.target === 'pet' ? '怎麼做' : '前往 ›';
+        layer.add(
+          new Button(
+            this,
+            go,
+            label,
+            () => {
+              this.closeTodayPanel();
+              this.todaySpot(row.target).go();
+            },
+            13,
+          ),
+        );
+      }
+      return { id: row.id, done: row.done, rect: r, go: row.done ? null : go };
+    });
+    const gift = rewardText(v.reward);
+    layer.add(
+      addText(
+        this,
+        cx,
+        box.y + P.footY,
+        v.complete
+          ? `全部做完了！關掉以後點橫幅領 ${rewardText(v.reward)}`
+          : `全部做完可以領 ${gift}`,
+        13,
+        v.complete ? '#b5651d' : COLORS.inkSoft,
+        v.complete,
+      ).setOrigin(0.5, 0),
+    );
+    this.todayPanelDebug = { rows, close };
+    this.patchTodayDebug();
   }
 
   /** 左上：大頭像（金框）+ 城主等級 + 總戰力 */
@@ -866,7 +1143,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   private get busyWithPanel(): boolean {
-    return !!(this.settings || this.shop || this.summary);
+    return !!(this.settings || this.shop || this.summary || this.todayPanel);
   }
 
   private openShop(): void {
@@ -1005,8 +1282,8 @@ export class LobbyScene extends Phaser.Scene {
     }
     this.expeditionCard.setSubtitle(this.nextStageLabel());
     // 新手指引（T052）：這一步做完了、或換了一步，橫幅重畫
-    const gv = guideView(state);
-    if ((gv ? `${gv.index}:${gv.done}` : 'none') !== this.guideKey) this.drawGuide();
+    // 今日行程（T053）也畫在同一格：做完一件、換日了一樣重畫
+    if (this.bannerKey() !== this.guideKey) this.drawGuide();
 
     // 體力條：數字 + 下一點還要多久，上面一條細細的進度
     const r = this.layout.status;

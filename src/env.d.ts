@@ -76,6 +76,25 @@ interface WgzDebugState {
       rect: WgzRect;
       ring: WgzRect | null;
     } | null;
+    /** 今日行程的橫幅（T053）：新手指引帶完才有；今天全部做完並領過禮物是 null */
+    today?: {
+      done: number;
+      total: number;
+      complete: boolean;
+      /** 下一件還沒做的 id；全部做完是 null */
+      next: string | null;
+      label: string;
+      action: string;
+      rect: WgzRect;
+      /** 橫幅右邊那顆「前往」 */
+      go: WgzRect;
+      ring: WgzRect | null;
+      /** 清單視窗開著的時候：每一列與「前往」的位置 */
+      panel: {
+        rows: { id: string; done: boolean; rect: WgzRect; go: WgzRect | null }[];
+        close: WgzRect;
+      } | null;
+    } | null;
     buttons: Record<
       | 'account'
       | 'faction'

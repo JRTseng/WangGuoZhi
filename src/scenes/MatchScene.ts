@@ -95,6 +95,13 @@ export class MatchScene extends Phaser.Scene {
     super('MatchScene');
   }
 
+  /** 按返回要回哪裡：從主頁的今日行程進來的回主頁（T053），其他回訓練場 */
+  private backTo = 'TrainingScene';
+
+  init(data?: { from?: string }): void {
+    this.backTo = data?.from === 'lobby' ? 'LobbyScene' : 'TrainingScene';
+  }
+
   create(): void {
     resetDebug(this);
     const { w, h } = viewOf(this);
@@ -121,9 +128,7 @@ export class MatchScene extends Phaser.Scene {
       st.settings.quality,
       0.1,
     ).setDepth(-10);
-    const back = drawHeader(this, '每日小遊戲・翻牌找夥伴', () =>
-      this.scene.start('TrainingScene'),
-    );
+    const back = drawHeader(this, '每日小遊戲・翻牌找夥伴', () => this.scene.start(this.backTo));
 
     const l = this.layout;
     this.scoreText = addText(this, l.score.x, l.score.y, '', 17, '#ffffff', true)
@@ -580,13 +585,7 @@ export class MatchScene extends Phaser.Scene {
     const by = box.y + box.height - 60;
     const back: Rect = { x: box.x + 16, y: by, width: bw, height: 46 };
     const again: Rect = { x: box.x + 32 + bw, y: by, width: bw, height: 46 };
-    const backButton = new Button(
-      this,
-      back,
-      '回訓練場',
-      () => this.scene.start('TrainingScene'),
-      18,
-    );
+    const backButton = new Button(this, back, '回訓練場', () => this.scene.start(this.backTo), 18);
     const againButton = new Button(this, again, '再玩一次（沒有獎勵）', () => this.startPlay(), 16);
     againButton.setColor(0x8a6f55);
     layer.add([backButton, againButton]);
