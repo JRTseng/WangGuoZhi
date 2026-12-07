@@ -2,6 +2,7 @@
  * 像素立體光影畫面（T025）的設定：像素大小、每個場景的光線氣氛、時段的色調、各畫質的數量。
  * 全部是純資料與純函式，真正畫在 src/scenes/components/Scenery.ts 與 pixelStage.ts。
  */
+import { WEATHER_LOOK, multiplyTint, type Weather } from './weather';
 
 /** 場景的一格像素等於版面上的幾點（844 x 390 的版面除以它，就是場景實際畫的大小） */
 export const PIXEL_SIZE = 2;
@@ -240,18 +241,24 @@ export const GRADES: Record<DayTime, Grade> = {
   night: { tint: 0x7482c2, rays: 0.45, vignette: 0.14, light: 0xbcd0ff, mote: 0xe6ff8a },
 };
 
-/** 場景加上時段以後實際用的氣氛。本來就是晚上的場景不再套時段 */
-export function moodAt(key: MoodKey, time: DayTime): Mood & { tint: number } {
+/** 場景加上時段與天氣（T054）以後實際用的氣氛。本來就是晚上的場景不再套時段 */
+export function moodAt(
+  key: MoodKey,
+  time: DayTime,
+  weather: Weather = 'clear',
+): Mood & { tint: number; bloom: number } {
   const m: Mood = MOODS[key];
-  if (m.dark || time === 'day') return { ...m, tint: 0xffffff };
-  const g = GRADES[time];
+  const look = WEATHER_LOOK[weather];
+  const g = m.dark || time === 'day' ? null : GRADES[time];
   return {
     ...m,
-    light: g.light ?? m.light,
-    mote: g.mote ?? m.mote,
-    rayAlpha: Math.min(0.4, m.rayAlpha * g.rays),
-    vignette: Math.min(0.7, m.vignette + g.vignette),
-    tint: g.tint,
+    light: g?.light ?? m.light,
+    mote: g?.mote ?? m.mote,
+    rayAlpha: Math.min(0.4, m.rayAlpha * (g?.rays ?? 1) * look.rays),
+    hazeAlpha: m.hazeAlpha + look.haze,
+    vignette: Math.min(0.7, m.vignette + (g?.vignette ?? 0) + look.vignette),
+    tint: multiplyTint(g?.tint ?? 0xffffff, look.tint),
+    bloom: Math.min(1, look.rays),
   };
 }
 

@@ -11,12 +11,14 @@ import {
   type Mood,
 } from '../../logic/atmosphere';
 import type { Rect } from '../../logic/layout';
+import type { Weather } from '../../logic/weather';
 import { bakeScaleFor, renderScale } from '../../logic/resolution';
 import { seeded } from '../../logic/sceneryShapes';
 import type { Quality } from '../../state/gameState';
 import { TEX_GLOW, TEX_RAY, TEX_VIGNETTE, blurSheet, ensureLightTextures } from './pixelStage';
 import { paintScenery, type SceneryTheme } from './sceneryArt';
 import { bakeLayers, type Paint } from './sceneryKit';
+import { paintWeather } from './weatherArt';
 
 export type { SceneryTheme };
 
@@ -43,6 +45,8 @@ export class Scenery extends Phaser.GameObjects.Container {
   readonly time: DayTime;
   /** 時段的色調（白色等於沒有）；站在場景裡的狗可以跟著染一點 */
   readonly tint: number;
+  /** 這張場景的天氣（T054） */
+  readonly weather: Weather;
   private readonly stack: Phaser.GameObjects.Container;
 
   constructor(
@@ -54,9 +58,12 @@ export class Scenery extends Phaser.GameObjects.Container {
     horizon = 0.62,
     /** 時段（主頁跟著手機的時間；其他畫面用白天） */
     time: DayTime = 'day',
+    /** 天氣（T054；只有主頁會給，其他畫面都是晴天） */
+    weather: Weather = 'clear',
   ) {
     super(scene, area.x, area.y);
     this.time = time;
+    this.weather = weather;
     // 所有圖層先疊在這裡面（低畫質最後會整疊壓成一張圖）
     const stack = (this.stack = scene.make.container({ x: 0, y: 0 }, false));
     // make.container 會把混色模式設成「一般」，裡面的加亮、相乘就不會生效；改回「照每個子物件自己的」
@@ -79,7 +86,8 @@ export class Scenery extends Phaser.GameObjects.Container {
       still: new Set(),
     };
     paintScenery(paint, theme);
-    const mood = moodAt(theme, time);
+    paintWeather(paint, weather, quality);
+    const mood = moodAt(theme, time, weather);
     this.tint = mood.tint;
 
     // 1. 遠景失焦
@@ -159,7 +167,11 @@ export class Scenery extends Phaser.GameObjects.Container {
     return img;
   }
 
-  private addLights(p: Paint, mood: Mood & { tint: number }, quality: Quality): void {
+  private addLights(
+    p: Paint,
+    mood: Mood & { tint: number; bloom: number },
+    quality: Quality,
+  ): void {
     const { scene, w, h, hy } = p;
     const play = (config: Phaser.Types.Tweens.TweenBuilderConfig, seekMs = 0) => {
       const t = scene.tweens.add(config);
@@ -183,12 +195,13 @@ export class Scenery extends Phaser.GameObjects.Container {
     // 光源的柔光
     const sx = (mood.sun?.x ?? 0.5) * w;
     const sy = mood.sun ? mood.sun.y * hy : -30;
-    if (mood.sun) {
-      const bloom = this.glow(sx, sy, 300, 300, mood.light, 0.5);
+    if (mood.sun && mood.bloom > 0) {
+      const lit = 0.5 * mood.bloom;
+      const bloom = this.glow(sx, sy, 300, 300, mood.light, lit);
       if (p.live) {
         play({
           targets: bloom,
-          alpha: { from: 0.5, to: 0.36 },
+          alpha: { from: lit, to: lit * 0.72 },
           duration: 3600,
           yoyo: true,
           repeat: -1,

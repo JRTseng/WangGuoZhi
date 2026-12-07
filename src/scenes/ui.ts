@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { COLORS, FONT_FAMILY } from '../config';
-import { dayTimeFor, dayTimeFromSearch, type DayTime } from '../logic/atmosphere';
+import { dayTimeFor, dayTimeFromSearch, type DayTime, type MoodKey } from '../logic/atmosphere';
+import { weatherFor, weatherFromSearch, weatherInScene, type Weather } from '../logic/weather';
 import type { Rect } from '../logic/layout';
 import { gameSizeFor, orientationFor } from '../logic/orientation';
 import { renderScale, renderScaleFor, renderScaleFromSearch } from '../logic/resolution';
@@ -43,6 +44,16 @@ export function currentDayTime(): DayTime {
   const picked = dayTimeFromSearch(window.location.search);
   if (picked) return picked;
   return navigator.webdriver === true ? 'day' : dayTimeFor(new Date().getHours());
+}
+
+/**
+ * 主頁現在的天氣（T054）：照遊戲日與時段抽；網址 ?weather=rain 可以指定。
+ * 畫面測試固定晴天，截圖才不會跟著跑測試的日子變。
+ */
+export function currentWeather(scene: MoodKey): Weather {
+  const picked = weatherFromSearch(window.location.search);
+  if (picked) return weatherInScene(picked, scene);
+  return navigator.webdriver === true ? 'clear' : weatherFor(Date.now(), scene);
 }
 
 /** 畫布要開多大：版面 844 x 390 乘上解析度倍數 */

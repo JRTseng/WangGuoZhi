@@ -43,6 +43,10 @@ interface WgzDebugState {
     dogScale?: number;
     /** 主頁現在的時段（T025）：dawn／day／dusk／night */
     dayTime?: string;
+    /** 主頁現在的天氣（T054）：clear／fog／rain／snow／rainbow */
+    weather?: string;
+    /** 主頁那一行季節與天氣的字（T054），例：「冬・下雪」 */
+    weatherLabel?: string;
     /** 任務有幾個獎勵可以領（T011）；大於 0 時「任務」亮紅點 */
     questReady?: number;
     /** 今天還能不能簽到（T026）；可以時「獎勵」亮紅點 */
