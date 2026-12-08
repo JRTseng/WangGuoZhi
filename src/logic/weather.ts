@@ -183,3 +183,85 @@ export function multiplyTint(a: number, b: number): number {
     Math.round((((a >> shift) & 0xff) * ((b >> shift) & 0xff)) / 255) << shift;
   return ch(16) | ch(8) | ch(0);
 }
+
+// ---- T055 天氣延伸：開關、雨聲、主頁角色撐傘 ----
+
+/** 天氣開關關掉時一律當晴天（設定存在 settings.weather，預設開） */
+export function effectiveWeather(on: boolean, weather: Weather): Weather {
+  return on ? weather : 'clear';
+}
+
+/** 小牌子上的字：開著是「冬・下雪」，關掉是「冬・天氣關」 */
+export function weatherChipText(on: boolean, season: Season, weather: Weather): string {
+  return on ? weatherLabel(season, weather) : `${SEASON_NAMES[season]}・天氣關`;
+}
+
+/** 點小牌子切換開關後跳出來的那句話 */
+export function weatherToggleText(on: boolean): string {
+  return on ? '天氣打開了：跟著季節與時段變化' : '天氣關掉了：主頁固定晴天，再點一下打開';
+}
+
+/** 主頁角色手上的傘：葉子傘（下雨）、油紙傘（下雪） */
+export type Umbrella = 'leaf' | 'paper';
+
+export const WEATHER_UMBRELLA: Record<Weather, Umbrella | null> = {
+  clear: null,
+  fog: null,
+  rain: 'leaf',
+  snow: 'paper',
+  rainbow: null,
+};
+
+export function umbrellaFor(weather: Weather): Umbrella | null {
+  return WEATHER_UMBRELLA[weather];
+}
+
+/** 環境音：現在只有雨聲；雪、霧、彩虹都安安靜靜 */
+export type Ambience = 'rain';
+
+export const WEATHER_AMBIENCE: Record<Weather, Ambience | null> = {
+  clear: null,
+  fog: null,
+  rain: 'rain',
+  snow: null,
+  rainbow: null,
+};
+
+export function ambienceFor(weather: Weather): Ambience | null {
+  return WEATHER_AMBIENCE[weather];
+}
+
+export interface AmbienceLayer {
+  /** 雜訊要過哪一種濾波器 */
+  filter: 'lowpass' | 'highpass' | 'bandpass';
+  /** 濾波器的頻率（Hz） */
+  freq: number;
+  q: number;
+  /** 這一層的音量（0～1） */
+  gain: number;
+  /** 音量慢慢起伏的速度（Hz）與幅度（佔 gain 的比例）；0 就是不起伏 */
+  swellHz: number;
+  swell: number;
+}
+
+/**
+ * 環境音的配方：一樣用雜訊當場合成，沒有音檔。
+ * 雨聲三層：沙沙的雨絲、打在葉子上的悶聲、遠遠的低頻。
+ */
+export const AMBIENCE_LAYERS: Record<Ambience, readonly AmbienceLayer[]> = {
+  rain: [
+    { filter: 'highpass', freq: 4200, q: 0.5, gain: 0.16, swellHz: 0.13, swell: 0.25 },
+    { filter: 'bandpass', freq: 1400, q: 0.7, gain: 0.2, swellHz: 0.07, swell: 0.3 },
+    { filter: 'lowpass', freq: 320, q: 0.5, gain: 0.22, swellHz: 0, swell: 0 },
+  ],
+};
+
+/** 環境音整體的音量（再乘上設定裡音效的小／中／大）；要比音樂小聲，當背景就好 */
+export const AMBIENCE_VOLUME = 0.32;
+/** 環境音淡入淡出的時間常數（秒） */
+export const AMBIENCE_FADE = 0.6;
+
+/** 環境音現在該多大聲：音效關掉就是 0 */
+export function ambienceLevel(sfxOn: boolean, sfxGain: number): number {
+  return sfxOn ? AMBIENCE_VOLUME * sfxGain : 0;
+}

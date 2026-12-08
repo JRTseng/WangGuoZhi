@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MOODS, moodAt, type MoodKey } from './atmosphere';
 import {
+  AMBIENCE_LAYERS,
+  AMBIENCE_VOLUME,
   RAINBOW_CHANCE,
   SEASONS,
   SLOTS_PER_DAY,
@@ -17,6 +19,12 @@ import {
   weatherInScene,
   weatherLabel,
   weatherSlot,
+  ambienceFor,
+  ambienceLevel,
+  effectiveWeather,
+  umbrellaFor,
+  weatherChipText,
+  weatherToggleText,
   type Weather,
   type WeatherSlot,
 } from './weather';
@@ -184,5 +192,52 @@ describe('天氣的光線', () => {
     expect(duskRain.tint).toBe(multiplyTint(dusk.tint, WEATHER_LOOK.rain.tint));
     const all: Weather[] = [...WEATHERS];
     for (const w of all) expect(moodAt('palace', 'night', w).vignette).toBeLessThanOrEqual(0.7);
+  });
+});
+
+describe('T055 天氣延伸', () => {
+  it('天氣關掉一律晴天，開著不變', () => {
+    for (const w of WEATHERS) {
+      expect(effectiveWeather(false, w)).toBe('clear');
+      expect(effectiveWeather(true, w)).toBe(w);
+    }
+  });
+
+  it('小牌子的字：開著寫天氣，關掉寫「天氣關」', () => {
+    expect(weatherChipText(true, 'winter', 'snow')).toBe('冬・下雪');
+    expect(weatherChipText(false, 'winter', 'clear')).toBe('冬・天氣關');
+    expect(weatherToggleText(true)).not.toBe(weatherToggleText(false));
+  });
+
+  it('下雨撐葉子傘、下雪撐油紙傘，其他不撐傘', () => {
+    expect(umbrellaFor('rain')).toBe('leaf');
+    expect(umbrellaFor('snow')).toBe('paper');
+    for (const w of ['clear', 'fog', 'rainbow'] as const) expect(umbrellaFor(w)).toBeNull();
+  });
+
+  it('只有下雨有雨聲', () => {
+    expect(ambienceFor('rain')).toBe('rain');
+    for (const w of WEATHERS) if (w !== 'rain') expect(ambienceFor(w)).toBeNull();
+  });
+
+  it('雨聲的配方：每一層音量合理，起伏不會讓音量變成負的', () => {
+    const layers = AMBIENCE_LAYERS.rain;
+    expect(layers.length).toBeGreaterThanOrEqual(2);
+    for (const l of layers) {
+      expect(l.gain).toBeGreaterThan(0);
+      expect(l.gain).toBeLessThanOrEqual(0.5);
+      expect(l.freq).toBeGreaterThan(40);
+      expect(l.freq).toBeLessThan(12000);
+      expect(l.swell).toBeGreaterThanOrEqual(0);
+      expect(l.swell).toBeLessThan(1);
+    }
+  });
+
+  it('雨聲跟著音效的開關與音量，而且比音效小聲', () => {
+    expect(ambienceLevel(false, 1)).toBe(0);
+    expect(ambienceLevel(true, 1)).toBe(AMBIENCE_VOLUME);
+    expect(ambienceLevel(true, 0.4)).toBeLessThan(ambienceLevel(true, 1));
+    expect(ambienceLevel(true, 1.6)).toBeGreaterThan(ambienceLevel(true, 1));
+    expect(AMBIENCE_VOLUME).toBeLessThan(0.5);
   });
 });

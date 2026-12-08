@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { seeded } from '../../logic/sceneryShapes';
-import { RAIN_BY_QUALITY, SNOW_BY_QUALITY, type Weather } from '../../logic/weather';
+import { RAIN_BY_QUALITY, SNOW_BY_QUALITY, type Umbrella, type Weather } from '../../logic/weather';
 import type { Quality } from '../../state/gameState';
 import { fog, layer, tween, type Paint } from './sceneryKit';
 
@@ -187,4 +187,93 @@ export function drawWeatherIcon(
       g.strokePath();
     });
   }
+}
+
+const INK = 0x3b2a1a;
+
+/** 傘面的上半圓（左到右），rx、ry 是半寬與高 */
+function dome(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  steps = 18,
+): { x: number; y: number }[] {
+  const pts: { x: number; y: number }[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = Math.PI + (Math.PI * i) / steps;
+    pts.push({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry });
+  }
+  return pts;
+}
+
+/**
+ * 主頁角色撐的傘（T055）：下雨是一片大葉子、下雪是紅色油紙傘。
+ * (x, top) 是傘頂，握把從傘面往下到 (x, bottom)；width 是傘面的寬。
+ */
+export function drawUmbrella(
+  g: Phaser.GameObjects.Graphics,
+  kind: Umbrella,
+  x: number,
+  top: number,
+  bottom: number,
+  width: number,
+): void {
+  const rx = width / 2;
+  const ry = width * 0.3;
+  const rim = top + ry;
+  if (kind === 'leaf') {
+    // 葉柄
+    g.lineStyle(7, INK, 1);
+    g.lineBetween(x, rim - 4, x, bottom);
+    g.lineStyle(3.5, 0x6fae4a, 1);
+    g.lineBetween(x, rim - 4, x, bottom);
+    // 葉面：上半圓，下緣中間凹一點，左邊尖尖垂下來
+    const pts = dome(x, rim, rx, ry);
+    pts.push({ x: x + rx * 0.5, y: rim + 7 }, { x, y: rim - 3 }, { x: x - rx * 0.55, y: rim + 7 });
+    pts.push({ x: x - rx - 12, y: rim + 14 });
+    g.fillStyle(0x5fae4e, 1);
+    g.fillPoints(pts, true);
+    g.lineStyle(3, INK, 1);
+    g.strokePoints(pts, true);
+    // 亮面與葉脈
+    g.fillStyle(0x8fd06a, 0.9);
+    g.fillEllipse(x + rx * 0.3, top + ry * 0.45, rx * 0.7, ry * 0.4);
+    g.lineStyle(2.5, 0x3f7f3a, 1);
+    for (const t of [-0.8, -0.42, 0, 0.42, 0.8]) {
+      g.lineBetween(x, rim - 3, x + t * rx * 0.92, rim - ry * (0.95 - Math.abs(t) * 0.55));
+    }
+    // 掛在葉尖的水滴
+    g.fillStyle(0xbfe6ff, 1);
+    g.fillCircle(x - rx - 12, rim + 22, 3.5);
+    return;
+  }
+  // 油紙傘：木頭握把、紅色傘面、傘骨、傘頂的小帽
+  g.lineStyle(7, INK, 1);
+  g.lineBetween(x, top - 2, x, bottom);
+  g.lineStyle(3.5, 0xb07a45, 1);
+  g.lineBetween(x, top - 2, x, bottom);
+  const pts = dome(x, rim, rx, ry);
+  // 下緣一瓣一瓣的
+  const scallops = 5;
+  for (let i = scallops - 1; i >= 0; i--) {
+    const x1 = x - rx + ((i + 0.5) * width) / scallops;
+    pts.push({ x: x1, y: rim - 7 });
+    if (i > 0) pts.push({ x: x - rx + (i * width) / scallops, y: rim });
+  }
+  g.fillStyle(0xd9503f, 1);
+  g.fillPoints(pts, true);
+  g.lineStyle(3, INK, 1);
+  g.strokePoints(pts, true);
+  g.lineStyle(2, 0x9c2f26, 1);
+  for (let i = 1; i < scallops; i++) {
+    g.lineBetween(x, top + 2, x - rx + (i * width) / scallops, rim - 1);
+  }
+  // 傘上的積雪
+  g.fillStyle(0xffffff, 0.95);
+  g.fillEllipse(x - rx * 0.1, top + ry * 0.2, rx * 0.9, ry * 0.36);
+  g.fillStyle(0xf2c94c, 1);
+  g.fillCircle(x, top - 3, 4.5);
+  g.lineStyle(2, INK, 1);
+  g.strokeCircle(x, top - 3, 4.5);
 }

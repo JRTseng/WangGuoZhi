@@ -1,11 +1,18 @@
 import Phaser from 'phaser';
 import { COLORS, FONT_FAMILY } from '../config';
 import { dayTimeFor, dayTimeFromSearch, type DayTime, type MoodKey } from '../logic/atmosphere';
-import { weatherFor, weatherFromSearch, weatherInScene, type Weather } from '../logic/weather';
+import {
+  effectiveWeather,
+  weatherFor,
+  weatherFromSearch,
+  weatherInScene,
+  type Weather,
+} from '../logic/weather';
 import type { Rect } from '../logic/layout';
 import { gameSizeFor, orientationFor } from '../logic/orientation';
 import { renderScale, renderScaleFor, renderScaleFromSearch } from '../logic/resolution';
 import type { Quality } from '../state/gameState';
+import { getState } from '../state/store';
 import { audioDebug, playSfx } from './components/audio';
 
 /** 目前的畫面尺寸與方向（直式 390 x 844，橫式 844 x 390） */
@@ -51,9 +58,14 @@ export function currentDayTime(): DayTime {
  * 畫面測試固定晴天，截圖才不會跟著跑測試的日子變。
  */
 export function currentWeather(scene: MoodKey): Weather {
+  // 玩家把天氣關掉（T055）就固定晴天，網址指定的也不算
+  const on = getState().settings.weather;
   const picked = weatherFromSearch(window.location.search);
-  if (picked) return weatherInScene(picked, scene);
-  return navigator.webdriver === true ? 'clear' : weatherFor(Date.now(), scene);
+  if (picked) return effectiveWeather(on, weatherInScene(picked, scene));
+  return effectiveWeather(
+    on,
+    navigator.webdriver === true ? 'clear' : weatherFor(Date.now(), scene),
+  );
 }
 
 /** 畫布要開多大：版面 844 x 390 乘上解析度倍數 */

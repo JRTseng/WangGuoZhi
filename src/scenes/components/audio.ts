@@ -8,6 +8,7 @@ import {
 } from '../../logic/music';
 import { SFX, sfxAllowed, sfxSeconds, type SfxId, type SfxTone } from '../../logic/sfx';
 import { volumeGain } from '../../logic/volume';
+import { AMBIENCE_FADE, AMBIENCE_LAYERS, ambienceLevel, type Ambience } from '../../logic/weather';
 import { getState } from '../../state/store';
 
 /**
@@ -18,6 +19,7 @@ import { getState } from '../../state/store';
  * - 每次排程都讀一次設定，所以「音樂」「音效」開關一切就生效。
  * - 切到別的分頁或鎖螢幕時暫停。
  * - 音量（T051）：設定裡音樂、音效各有小／中／大，一樣每次排程都讀，改了馬上生效。
+ * - 環境音（T055）：主頁下雨時的雨聲，雜訊過濾波器一直循環；跟著「音效」的開關與音量。
  */
 
 const MUSIC_VOLUME = 0.5;
@@ -48,6 +50,9 @@ let master: GainNode | null = null;
 let noise: AudioBuffer | null = null;
 let wanted: TrackId | null = null;
 let playing: Playing | null = null;
+/** 環境音（T055）：想播哪個、正在響的那一組節點 */
+let ambienceWanted: Ambience | null = null;
+let ambience: { id: Ambience; bus: GainNode; level: number; stop: () => void } | null = null;
 let unlocked = false;
 let started = false;
 let sfxCount = 0;
@@ -110,6 +115,92 @@ export function setMusic(track: TrackId | null): void {
   pump();
 }
 
+/** 指定現在的環境音（null 是沒有）；主頁下雨時是雨聲，離開主頁就關掉 */
+export function setAmbience(id: Ambience | null): void {
+  ambienceWanted = id;
+  pump();
+}
+
+const ambienceTarget = (): number => {
+  const s = getState().settings;
+  return ambienceLevel(s.sfx, volumeGain(s.sfxVolume));
+};
+
+function stopAmbience(): void {
+  if (!ambience || !ctx) return;
+  const { bus, stop } = ambience;
+  bus.gain.cancelScheduledValues(ctx.currentTime);
+  bus.gain.setTargetAtTime(0, ctx.currentTime, AMBIENCE_FADE / 3);
+  window.setTimeout(() => {
+    stop();
+    bus.disconnect();
+  }, AMBIENCE_FADE * 2000);
+  ambience = null;
+}
+
+function startAmbience(id: Ambience, level: number): void {
+  if (!ctx || !master || !noise) return;
+  const c = ctx;
+  const bus = c.createGain();
+  bus.gain.value = 0;
+  bus.gain.setTargetAtTime(level, c.currentTime, AMBIENCE_FADE);
+  bus.connect(master);
+  const running: AudioScheduledSourceNode[] = [];
+  AMBIENCE_LAYERS[id].forEach((layer, i) => {
+    const src = c.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    // 每一層播的速度差一點，疊起來才聽不出半秒一次的循環
+    src.playbackRate.value = 1 + i * 0.07;
+    const f = c.createBiquadFilter();
+    f.type = layer.filter;
+    f.frequency.value = layer.freq;
+    f.Q.value = layer.q;
+    const g = c.createGain();
+    g.gain.value = layer.gain;
+    src.connect(f).connect(g).connect(bus);
+    src.start();
+    running.push(src);
+    if (layer.swellHz > 0 && layer.swell > 0) {
+      // 雨勢忽大忽小
+      const lfo = c.createOscillator();
+      const depth = c.createGain();
+      lfo.frequency.value = layer.swellHz;
+      depth.gain.value = layer.gain * layer.swell;
+      lfo.connect(depth).connect(g.gain);
+      lfo.start();
+      running.push(lfo);
+    }
+  });
+  ambience = {
+    id,
+    bus,
+    level,
+    stop: () => {
+      for (const n of running) {
+        try {
+          n.stop();
+        } catch {
+          // 已經停了
+        }
+      }
+    },
+  };
+}
+
+function pumpAmbience(): void {
+  if (!ctx) return;
+  const level = ambienceTarget();
+  const want = level > 0 ? ambienceWanted : null;
+  if (ambience && ambience.id !== want) stopAmbience();
+  if (!ambience && want) startAmbience(want, level);
+  if (ambience && ambience.level !== level) {
+    ambience.level = level;
+    ambience.bus.gain.cancelScheduledValues(ctx.currentTime);
+    ambience.bus.gain.setTargetAtTime(level, ctx.currentTime, 0.1);
+  }
+}
+
 /** 測試與除錯用：現在想播哪首、實際在播哪首、播過幾個音效 */
 export function audioDebug(): NonNullable<WgzDebugState['audio']> {
   return {
@@ -121,6 +212,9 @@ export function audioDebug(): NonNullable<WgzDebugState['audio']> {
     lastSfx: lastSfxId,
     musicGain: volumeGain(getState().settings.musicVolume),
     sfxGain: volumeGain(getState().settings.sfxVolume),
+    ambience: ambienceWanted,
+    ambienceLevel: ambienceWanted ? ambienceTarget() : 0,
+    ambiencePlaying: ambience !== null,
   };
 }
 
@@ -183,6 +277,7 @@ function pump(): void {
       }
       playing.until = Math.max(playing.until, to);
     }
+    pumpAmbience();
   }
   publish();
 }

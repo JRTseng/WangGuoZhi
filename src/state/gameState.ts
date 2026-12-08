@@ -293,6 +293,8 @@ export interface Settings {
   quality: Quality;
   /** 戰鬥特效：關掉後大絕招不播喊招字卡與招式特效，打起來比較快也比較省電 */
   effects: boolean;
+  /** 主頁天氣（T055）：關掉後主頁固定晴天，沒有雨雪霧、雨聲與傘 */
+  weather: boolean;
   /** 略過戰鬥畫面：開啟後開戰直接看結算 */
   skipBattle: boolean;
   /** 戰鬥播放倍速，下次戰鬥沿用 */
@@ -429,6 +431,7 @@ export function createInitialState(now: number = Date.now()): GameState {
       push: false,
       quality: 'high',
       effects: true,
+      weather: true,
       skipBattle: false,
       battleSpeed: 1,
       autoUlt: true,

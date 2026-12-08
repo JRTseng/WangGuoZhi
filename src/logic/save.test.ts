@@ -397,3 +397,21 @@ describe('陣型與開戰中的仗（T023）', () => {
     expect(sanitizeState(broken, NOW).history).toHaveLength(0);
   });
 });
+
+describe('天氣開關（T055）', () => {
+  it('關掉天氣存了再讀還是關著', () => {
+    const base = playedState();
+    const st = { ...base, settings: { ...base.settings, weather: false } };
+    const out = deserialize(serialize(st, NOW), NOW);
+    expect(out.status).toBe('ok');
+    expect(out.state.settings.weather).toBe(false);
+  });
+
+  it('T055 之前的舊存檔沒有這一項，預設開著；寫壞了也當開著', () => {
+    const old: Record<string, unknown> = JSON.parse(JSON.stringify(playedState()));
+    delete (old.settings as Record<string, unknown>).weather;
+    expect(sanitizeState(old, NOW).settings.weather).toBe(true);
+    (old.settings as Record<string, unknown>).weather = 'no';
+    expect(sanitizeState(old, NOW).settings.weather).toBe(true);
+  });
+});
