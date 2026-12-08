@@ -712,7 +712,7 @@ interface WgzDebugState {
       push: boolean;
       quality: string;
       effects: boolean;
-      weather?: boolean;
+      weather: boolean;
       skipBattle: boolean;
       battleSpeed: number;
       autoUlt: boolean;
