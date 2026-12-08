@@ -61,6 +61,7 @@ test('帳號與設定：開關、畫質、優惠碼', async ({ page }) => {
     push: false,
     quality: 'high',
     effects: true,
+    weather: true,
     skipBattle: false,
     battleSpeed: 1,
     autoUlt: true,

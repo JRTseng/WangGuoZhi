@@ -71,7 +71,7 @@ import {
 import { STAMINA_MAX, limits, msUntilNextPoint, staminaText } from '../logic/stamina';
 import { teamPower } from '../logic/team';
 import { acknowledgeLoad, getState, saveStatus, setState, tick, timeOptions } from '../state/store';
-import { playSfx } from './components/audio';
+import { playSfx, setAmbience } from './components/audio';
 import { Button } from './components/Button';
 import { drawDogHead } from './components/dogArt';
 import { DogSprite, HURT_ACTIONS } from './components/DogSprite';
@@ -79,7 +79,13 @@ import { makeTapArea } from './components/hitArea';
 import { drawLobbyIcon, drawPanel, drawPaw } from './components/lobbyIcons';
 import { LOBBY, LobbyCard, MenuItem, RoundShortcut } from './components/LobbyWidgets';
 import { PIXEL_SIZE } from '../logic/atmosphere';
-import { seasonOf, weatherLabel } from '../logic/weather';
+import {
+  ambienceFor,
+  seasonOf,
+  umbrellaFor,
+  weatherChipText,
+  weatherToggleText,
+} from '../logic/weather';
 import { mixColor } from '../logic/sceneryShapes';
 import { Scenery } from './components/Scenery';
 import { drawWeatherIcon } from './components/weatherArt';
@@ -113,6 +119,7 @@ export class LobbyScene extends Phaser.Scene {
   private layout!: LobbyLayout;
   private scenery: Scenery | null = null;
   private weatherChip: Phaser.GameObjects.Container | null = null;
+  private weatherChipRect: Rect | undefined;
   private dog!: DogSprite;
   private statusButton!: Button;
   private progressBar!: Phaser.GameObjects.Graphics;
@@ -209,6 +216,9 @@ export class LobbyScene extends Phaser.Scene {
         dayTime: this.scenery?.time ?? 'day',
         weather: this.scenery?.weather ?? 'clear',
         weatherLabel: this.weatherText(),
+        weatherOn: getState().settings.weather,
+        weatherChip: this.weatherChipRect,
+        umbrella: umbrellaFor(this.scenery?.weather ?? 'clear'),
         lord: { ...getState().lord, title: lordTitle(getState().lord.level) },
         bond: this.bondDebug(),
         buttons: buttons as NonNullable<WgzDebugState['lobby']>['buttons'],
@@ -273,6 +283,11 @@ export class LobbyScene extends Phaser.Scene {
     );
     this.scenery.setDepth(-10);
     this.drawWeatherChip();
+    // 下雨有雨聲，角色撐葉子傘；下雪撐油紙傘（T055）
+    setAmbience(ambienceFor(this.scenery.weather));
+    // 主頁重開時 this.dog 還是上一輪已經清掉的那隻，要跳過
+    const dog = this.dog as DogSprite | undefined;
+    if (dog?.active) dog.setUmbrella(umbrellaFor(this.scenery.weather));
     this.lightDog();
     const lobby = window.__WGZ__?.lobby;
     if (lobby)
@@ -283,6 +298,8 @@ export class LobbyScene extends Phaser.Scene {
           dayTime: this.scenery.time,
           weather: this.scenery.weather,
           weatherLabel: this.weatherText(),
+          weatherOn: getState().settings.weather,
+          umbrella: umbrellaFor(this.scenery.weather),
         },
       });
   }
@@ -307,6 +324,7 @@ export class LobbyScene extends Phaser.Scene {
       pixel: PIXEL_SIZE / scale,
       breed: d.breed,
       photo: d.id,
+      umbrella: umbrellaFor(this.scenery?.weather ?? 'clear'),
     });
     this.dog.setScale(scale);
     this.lightDog();
@@ -859,10 +877,25 @@ export class LobbyScene extends Phaser.Scene {
 
   /** 季節與天氣那一行字（T054），例：「冬・下雪」 */
   private weatherText(): string {
-    return weatherLabel(seasonOf(Date.now(), timeOptions()), this.scenery?.weather ?? 'clear');
+    return weatherChipText(
+      getState().settings.weather,
+      seasonOf(Date.now(), timeOptions()),
+      this.scenery?.weather ?? 'clear',
+    );
   }
 
-  /** 天氣小牌子（T054）：陣營徽章右邊，一個小圖示加「冬・下雪」；換背景時跟著重畫 */
+  /** 點天氣小牌子（T055）：開或關天氣。關掉後主頁固定晴天，沒有雨雪霧、雨聲與傘 */
+  private toggleWeather(): void {
+    if (this.busyWithPanel) return;
+    const st = getState();
+    const on = !st.settings.weather;
+    setState({ ...st, settings: { ...st.settings, weather: on } });
+    playSfx('tap');
+    this.drawBackground();
+    this.showToast(weatherToggleText(on), 2400);
+  }
+
+  /** 天氣小牌子（T054）：陣營徽章右邊，一個小圖示加「冬・下雪」；換背景時跟著重畫，點一下開關天氣（T055） */
   private drawWeatherChip(): void {
     this.weatherChip?.destroy();
     const f = this.layout.faction;
@@ -886,10 +919,11 @@ export class LobbyScene extends Phaser.Scene {
     // 排在場景上面、其他介面下面：開著設定面板換畫質重畫時才不會蓋到面板
     c.setDepth(-5);
     makeTapArea(c, width, f.height);
-    c.on('pointerup', () => {
-      if (!this.busyWithPanel) this.showToast('天氣跟著季節與時段變化', 2200);
-    });
+    c.on('pointerup', () => this.toggleWeather());
     this.weatherChip = c;
+    this.weatherChipRect = { x: c.x, y: c.y, width, height: f.height };
+    const lobby = window.__WGZ__?.lobby;
+    if (lobby) patchDebug({ lobby: { ...lobby, weatherChip: this.weatherChipRect } });
   }
 
   /** 陣營徽章（T029）：帳號卡旁邊，寫著汪國或喵國，點了去陣營積分戰（T030） */

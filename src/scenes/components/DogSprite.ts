@@ -6,7 +6,9 @@ import { breedArtOf } from './breedArt';
 import { drawDogHead, drawEyes } from './dogArt';
 import { drawBandage, drawBodyGear, drawHeadGearFront } from './gearArt';
 import { PHOTO_HEAD_LIFT, PHOTO_HEAD_SIDE, photoArtOf } from './photoArt';
+import type { Umbrella } from '../../logic/weather';
 import { pixelize } from './pixelStage';
+import { drawUmbrella } from './weatherArt';
 
 /** 主頁狗狗會輪流做的動作 */
 export const DOG_ACTIONS = ['idle', 'wag', 'hop', 'look', 'sit', 'sleep'] as const;
@@ -20,6 +22,8 @@ export interface DogLook {
   fierce?: boolean;
   /** 身上穿的裝備（T014），會畫在身體與頭上 */
   gear?: readonly GearData[];
+  /** 撐著的傘（T055）：主頁下雨是葉子傘、下雪是油紙傘 */
+  umbrella?: Umbrella | null;
   /** 受傷外觀（T014）：1 貼 OK 繃；2 再加頭套 */
   hurt?: 0 | 1 | 2;
   /** 犬種（T025）：有照犬種畫好的就用那個犬種的體型、花紋與尾巴 */
@@ -38,6 +42,15 @@ export interface DogLook {
  * 頭、尾巴、身體分開，可以各自動：呼吸、搖尾巴、跳、東張西望、坐下、打盹。
  * 以 setScale 調整大小（基準約 150 x 130）。
  */
+/** 傘的位置（T055）：握把在胸口前面，傘面在頭上面一點 */
+const UMBRELLA = {
+  x: 14,
+  top: -196,
+  bottom: -40,
+  width: 168,
+  bounds: { x: -100, y: -222, width: 220, height: 190 },
+} as const;
+
 export class DogSprite extends Phaser.GameObjects.Container {
   private readonly rig: Phaser.GameObjects.Container;
   private readonly head: Phaser.GameObjects.Container;
@@ -49,6 +62,17 @@ export class DogSprite extends Phaser.GameObjects.Container {
   private readonly pixParts: Phaser.GameObjects.RenderTexture[] = [];
   /** 圖檔角色的那張圖（沒有圖檔的是 null） */
   private readonly photo: Phaser.GameObjects.Image | null = null;
+  /** 傘（T055）：畫在哪、現在撐哪一種、畫出來的東西 */
+  private umbrellaSpot: {
+    x: number;
+    top: number;
+    bottom: number;
+    width: number;
+    bounds: { x: number; y: number; width: number; height: number } | null;
+  } = UMBRELLA;
+  private umbrellaKind: Umbrella | null = null;
+  private umbrellaParts: Phaser.GameObjects.GameObject[] = [];
+  private pixel = 0;
   private tweensRunning: Phaser.Tweens.Tween[] = [];
   private cycle: (() => void) | null = null;
   private current: DogAction = 'idle';
@@ -89,6 +113,14 @@ export class DogSprite extends Phaser.GameObjects.Container {
       this.lids = scene.add.graphics().setVisible(false);
       this.zzz = this.makeZzz(scene);
       this.rig.add([this.photo, og, this.zzz]);
+      this.umbrellaSpot = {
+        x: W * 0.36,
+        top: -H - 34,
+        bottom: -H * 0.42,
+        width: Math.max(120, W * 1.15),
+        bounds: null,
+      };
+      this.setUmbrella(look.umbrella ?? null);
       this.addSparkles(scene, worn);
       this.add([this.shadow, this.rig]);
       scene.add.existing(this);
@@ -195,6 +227,8 @@ export class DogSprite extends Phaser.GameObjects.Container {
     this.zzz = this.makeZzz(scene);
 
     this.rig.add([this.tail, body, bodyGear, ...bodyPix, this.head, this.zzz]);
+    this.pixel = look.pixel ?? 0;
+    this.setUmbrella(look.umbrella ?? null);
     this.addSparkles(scene, gear);
     this.add([this.shadow, this.rig]);
     scene.add.existing(this);
@@ -245,6 +279,38 @@ export class DogSprite extends Phaser.GameObjects.Container {
         });
       });
     }
+  }
+
+  get umbrella(): Umbrella | null {
+    return this.umbrellaKind;
+  }
+
+  /**
+   * 撐傘或收傘（T055）：握把在身體前面、傘面蓋過頭頂，跟著身體一起跳。
+   * 主頁換背景、開關天氣時直接換，不用整隻重畫。
+   */
+  setUmbrella(kind: Umbrella | null): this {
+    if (kind === this.umbrellaKind) return this;
+    for (const part of this.umbrellaParts) {
+      const i = this.pixParts.indexOf(part as Phaser.GameObjects.RenderTexture);
+      if (i >= 0) this.pixParts.splice(i, 1);
+      part.destroy();
+    }
+    this.umbrellaParts = [];
+    this.umbrellaKind = kind;
+    if (!kind) return this;
+    const spot = this.umbrellaSpot;
+    const ug = this.scene.add.graphics();
+    drawUmbrella(ug, kind, spot.x, spot.top, spot.bottom, spot.width);
+    this.rig.add(ug);
+    this.umbrellaParts.push(ug);
+    if (this.pixel && spot.bounds) {
+      const rt = pixelize(this.scene, ug, spot.bounds, this.pixel);
+      this.rig.add(rt);
+      this.pixParts.push(rt);
+      this.umbrellaParts.push(rt);
+    }
+    return this;
   }
 
   /** 讓狗跟著場景的光線染一點顏色（黃昏偏橘、夜晚偏藍）；只有像素畫風的狗有用 */

@@ -26,6 +26,10 @@ interface WgzDebugState {
     running: boolean;
     sfxCount: number;
     lastSfx: string | null;
+    /** 環境音（T055）：想播哪個（現在只有雨聲）、音量（音效關掉是 0）、實際有沒有在響 */
+    ambience: 'rain' | null;
+    ambienceLevel: number;
+    ambiencePlaying: boolean;
   };
   /** 存檔狀態（T006）：這次是新遊戲／讀檔成功／壞檔重置，以及最後一次存檔有沒有成功 */
   save?: { load: 'new' | 'ok' | 'reset'; saveOk: boolean };
@@ -45,6 +49,10 @@ interface WgzDebugState {
     dayTime?: string;
     /** 主頁現在的天氣（T054）：clear／fog／rain／snow／rainbow */
     weather?: string;
+    /** 天氣開關（T055）、小牌子的位置、主頁角色有沒有撐傘（leaf／paper／null） */
+    weatherOn?: boolean;
+    weatherChip?: WgzRect;
+    umbrella?: string | null;
     /** 主頁那一行季節與天氣的字（T054），例：「冬・下雪」 */
     weatherLabel?: string;
     /** 任務有幾個獎勵可以領（T011）；大於 0 時「任務」亮紅點 */
@@ -704,6 +712,7 @@ interface WgzDebugState {
       push: boolean;
       quality: string;
       effects: boolean;
+      weather: boolean;
       skipBattle: boolean;
       battleSpeed: number;
       autoUlt: boolean;

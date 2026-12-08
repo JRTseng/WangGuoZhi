@@ -251,6 +251,7 @@ function settings(v: unknown, fallback: Settings): Settings {
     push: bool(v.push, fallback.push),
     quality,
     effects: bool(v.effects, fallback.effects),
+    weather: bool(v.weather, fallback.weather),
     skipBattle: bool(v.skipBattle, fallback.skipBattle),
     battleSpeed:
       speed === 1 || speed === 2 || speed === 3 || speed === 4 ? speed : fallback.battleSpeed,
