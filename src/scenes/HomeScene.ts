@@ -59,8 +59,19 @@ import {
 } from '../logic/homeLayout';
 import type { Rect } from '../logic/layout';
 import { SNACKS, snackCount } from '../logic/snacks';
+import {
+  HOME_RAIN_BY_QUALITY,
+  HOME_SNOW_BY_QUALITY,
+  WEATHER_LOOK,
+  ambienceFor,
+  homeAmbienceScale,
+  homeDriftIn,
+  homeUmbrella,
+  homeWeatherSuffix,
+  type Weather,
+} from '../logic/weather';
 import { getState, setState, tick, timeOptions } from '../state/store';
-import { playSfx } from './components/audio';
+import { playSfx, setAmbience } from './components/audio';
 import { Button } from './components/Button';
 import { drawDogHead } from './components/dogArt';
 import { DogSprite, type DogAction } from './components/DogSprite';
@@ -73,7 +84,16 @@ import {
 import { makeTapArea } from './components/hitArea';
 import { drawIndoor, drawStyleSwatch, drawYard } from './components/homeArt';
 import { pixelize } from './components/pixelStage';
-import { addText, drawHeader, openModal, patchDebug, resetDebug, viewOf } from './ui';
+import { drawRainbow } from './components/weatherArt';
+import {
+  addText,
+  currentHomeWeather,
+  drawHeader,
+  openModal,
+  patchDebug,
+  resetDebug,
+  viewOf,
+} from './ui';
 
 /** 角色走路的速度（每秒幾點） */
 const WALK_SPEED = 64;
@@ -148,6 +168,9 @@ export class HomeScene extends Phaser.Scene {
   private petTimes = new Map<string, number>();
   private cardDebug: NonNullable<WgzDebugState['home']>['card'] = null;
   private ring: Phaser.GameObjects.Ellipse | null = null;
+  /** 現在的天氣（T056）：庭院看得到，屋內只聽得到雨聲 */
+  private weather: Weather = 'clear';
+  private weatherMoving = 0;
 
   constructor() {
     super('HomeScene');
@@ -180,12 +203,29 @@ export class HomeScene extends Phaser.Scene {
     const stage: Rect = { x: 0, y: HOME_BAR, width: w, height: h - HOME_BAR };
     if (this.area === 'indoor') drawIndoor(bg, stage, l.horizon, style);
     else drawYard(bg, stage, l.horizon, style);
-    this.add.existing(pixelize(this, bg, stage, PIXEL_SIZE).setDepth(-20));
-    if (this.area === 'yard') this.addDrift(style.drift);
+    // 天氣（T056）：和主頁同一次抽的結果；庭院有雨雪霧彩虹，屋內只聽得到小聲的雨
+    this.weather = currentHomeWeather(style);
+    this.weatherMoving = 0;
+    const outdoors = this.area === 'yard';
+    if (outdoors && this.weather === 'rainbow') {
+      const sky = l.horizon - HOME_BAR;
+      drawRainbow(bg, w * 0.42, l.horizon - 22, Math.min(w * 0.3, sky * 0.8));
+    }
+    const backdrop = pixelize(this, bg, stage, PIXEL_SIZE).setDepth(-20);
+    this.add.existing(backdrop);
+    if (outdoors) {
+      backdrop.setTint(WEATHER_LOOK[this.weather].tint);
+      this.addDrift(homeDriftIn(this.weather, style.drift));
+      this.addWeather();
+    }
+    setAmbience(ambienceFor(this.weather), homeAmbienceScale(this.area));
 
     const back = drawHeader(
       this,
-      `我的家・${HOME_AREA_LABEL[this.area]}`,
+      // 有天氣的時候標題省掉「我的家」，才不會被右邊的按鈕蓋住
+      outdoors && this.weather !== 'clear'
+        ? `${HOME_AREA_LABEL[this.area]}${homeWeatherSuffix(this.weather)}`
+        : `我的家・${HOME_AREA_LABEL[this.area]}`,
       () => this.scene.start('LobbyScene'),
       HOME_BAR,
     );
@@ -607,6 +647,10 @@ export class HomeScene extends Phaser.Scene {
       pet.sprite.setPosition(pet.x, pet.y - pet.lift - bob);
       pet.sprite.setScale(pet.scale * pet.facing, pet.scale);
       pet.sprite.setDepth(pet.y + (pet.mode === 'use' ? 0.3 : 0));
+      // 庭院下雨下雪就撐傘，用家具的時候先收起來（T056）
+      if (this.area === 'yard') {
+        pet.sprite.setUmbrella(homeUmbrella(this.weather, pet.mode === 'use'));
+      }
     }
     // 正在互動的角色腳下有一圈亮亮的，看得出互動卡是誰的
     this.ring?.setVisible(!!this.sel);
@@ -817,6 +861,69 @@ export class HomeScene extends Phaser.Scene {
           delay: this.rnd() * ms,
         });
       }
+    }
+  }
+
+  /** 庭院的天氣（T056）：雨絲、雪花、霧；彩虹畫在背景裡、色調乘在背景上 */
+  private addWeather(): void {
+    const { w, h } = viewOf(this);
+    const quality = getState().settings.quality;
+    const top = HOME_BAR;
+    if (this.weather === 'rain') {
+      for (let i = 0; i < HOME_RAIN_BY_QUALITY[quality]; i++) {
+        const near = i % 3 !== 0;
+        const drop = this.add
+          .rectangle(0, 0, near ? 3 : 2, near ? 18 : 12, 0xeaf2ff, near ? 0.85 : 0.5)
+          .setAngle(17)
+          .setDepth(900);
+        const x = this.rnd() * (w + 120);
+        const fall = h - top + 30;
+        const duration = (near ? 520 : 760) + this.rnd() * 240;
+        const tw = this.tweens.add({
+          targets: drop,
+          x: { from: x, to: x - fall * 0.3 },
+          y: { from: top - 10, to: h + 20 },
+          duration,
+          repeat: -1,
+        });
+        tw.seek(this.rnd() * duration);
+        this.weatherMoving++;
+      }
+    } else if (this.weather === 'snow') {
+      for (let i = 0; i < HOME_SNOW_BY_QUALITY[quality]; i++) {
+        const size = 4 + (i % 3) * 2;
+        const flake = this.add.rectangle(0, 0, size, size, 0xffffff, 0.95).setDepth(900);
+        const x = this.rnd() * w;
+        const duration = 5200 + this.rnd() * 4200;
+        const tw = this.tweens.add({
+          targets: flake,
+          x: { from: x, to: x + (this.rnd() - 0.5) * 90 },
+          y: { from: top - 6, to: h + 10 },
+          duration,
+          repeat: -1,
+        });
+        tw.seek(this.rnd() * duration);
+        this.weatherMoving++;
+      }
+    } else if (this.weather === 'fog') {
+      // 幾團慢慢飄的霧；低畫質不動
+      const l = this.layout;
+      const rows = [l.horizon - 10, l.horizon + 30, (l.horizon + h) / 2, h - 30];
+      rows.forEach((y, i) => {
+        const puff = this.add
+          .ellipse(w * (0.2 + 0.2 * i), y, w * 0.8, 46 + i * 8, 0xffffff, 0.2)
+          .setDepth(899);
+        if (quality === 'low') return;
+        this.tweens.add({
+          targets: puff,
+          x: puff.x + (i % 2 ? -70 : 70),
+          duration: 9000 + i * 1500,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+        this.weatherMoving++;
+      });
     }
   }
 
@@ -1034,6 +1141,11 @@ export class HomeScene extends Phaser.Scene {
       home: {
         area: this.area,
         style: st.home.style,
+        weather: this.weather,
+        weatherMoving: this.weatherMoving,
+        umbrellas: this.pets.map((p) =>
+          this.area === 'yard' ? homeUmbrella(this.weather, p.mode === 'use') : null,
+        ),
         residents: this.pets.map((p) => p.dog.id),
         pieces: this.pieces.map((p) => ({
           id: p.item.id,

@@ -3,6 +3,10 @@ import { COLORS, FONT_FAMILY } from '../config';
 import { dayTimeFor, dayTimeFromSearch, type DayTime, type MoodKey } from '../logic/atmosphere';
 import {
   effectiveWeather,
+  rollWeather,
+  weatherAtHome,
+  weatherSlot,
+  type HomeWeatherStyle,
   weatherFor,
   weatherFromSearch,
   weatherInScene,
@@ -65,6 +69,19 @@ export function currentWeather(scene: MoodKey): Weather {
   return effectiveWeather(
     on,
     navigator.webdriver === true ? 'clear' : weatherFor(Date.now(), scene),
+  );
+}
+
+/** 「我的家」現在的天氣（T056）：和主頁同一次抽的結果，再套風格自己的限制 */
+export function currentHomeWeather(style: HomeWeatherStyle): Weather {
+  const on = getState().settings.weather;
+  const picked = weatherFromSearch(window.location.search);
+  if (picked) return effectiveWeather(on, weatherAtHome(picked, style));
+  return effectiveWeather(
+    on,
+    navigator.webdriver === true
+      ? 'clear'
+      : weatherAtHome(rollWeather(weatherSlot(Date.now())), style),
   );
 }
 

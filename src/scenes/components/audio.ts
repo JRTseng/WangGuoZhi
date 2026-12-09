@@ -52,6 +52,7 @@ let wanted: TrackId | null = null;
 let playing: Playing | null = null;
 /** 環境音（T055）：想播哪個、正在響的那一組節點 */
 let ambienceWanted: Ambience | null = null;
+let ambienceScale = 1;
 let ambience: { id: Ambience; bus: GainNode; level: number; stop: () => void } | null = null;
 let unlocked = false;
 let started = false;
@@ -115,15 +116,16 @@ export function setMusic(track: TrackId | null): void {
   pump();
 }
 
-/** 指定現在的環境音（null 是沒有）；主頁下雨時是雨聲，離開主頁就關掉 */
-export function setAmbience(id: Ambience | null): void {
+/** 指定現在的環境音（null 是沒有）；主頁與「我的家」下雨時是雨聲，scale 是音量倍數（屋內小聲一點） */
+export function setAmbience(id: Ambience | null, scale = 1): void {
   ambienceWanted = id;
+  ambienceScale = scale;
   pump();
 }
 
 const ambienceTarget = (): number => {
   const s = getState().settings;
-  return ambienceLevel(s.sfx, volumeGain(s.sfxVolume));
+  return ambienceLevel(s.sfx, volumeGain(s.sfxVolume), ambienceScale);
 };
 
 function stopAmbience(): void {

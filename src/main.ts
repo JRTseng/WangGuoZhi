@@ -117,8 +117,8 @@ game.events.once(Phaser.Core.Events.READY, () => {
       // 對手有頭目（章末頭目、登天塔、老鼠幫）就播頭目曲（T051）
       const ticket = s.scene.key === 'BattleScene' ? getState().pending : null;
       setMusic(musicForScene(s.scene.key, !!(ticket && findStage(ticket.stageId)?.boss)));
-      // 雨聲只有主頁有（T055）：主頁自己會在畫背景時打開，其他畫面一律關掉
-      if (s.scene.key !== 'LobbyScene') setAmbience(null);
+      // 雨聲只有主頁（T055）與「我的家」（T056）有：它們自己會打開，其他畫面一律關掉
+      if (s.scene.key !== 'LobbyScene' && s.scene.key !== 'HomeScene') setAmbience(null);
     });
     // 每個場景開始時把鏡頭放大成解析度倍數（T008）；已經開始的開機畫面補做一次
     s.events.on(Phaser.Scenes.Events.START, () => fitCamera(s));

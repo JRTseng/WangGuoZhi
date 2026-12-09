@@ -261,7 +261,54 @@ export const AMBIENCE_VOLUME = 0.32;
 /** 環境音淡入淡出的時間常數（秒） */
 export const AMBIENCE_FADE = 0.6;
 
-/** 環境音現在該多大聲：音效關掉就是 0 */
-export function ambienceLevel(sfxOn: boolean, sfxGain: number): number {
-  return sfxOn ? AMBIENCE_VOLUME * sfxGain : 0;
+/** 環境音現在該多大聲：音效關掉就是 0；scale 是場合的倍數（在屋內聽比較小聲，T056） */
+export function ambienceLevel(sfxOn: boolean, sfxGain: number, scale = 1): number {
+  return sfxOn ? AMBIENCE_VOLUME * sfxGain * scale : 0;
+}
+
+// ---- T056「我的家」庭院天氣 ----
+
+/** 「我的家」的風格裡，和天氣有關的那幾樣（完整的在 src/logic/home.ts 的 HomeStyle） */
+export interface HomeWeatherStyle {
+  id: string;
+  night?: boolean;
+  drift?: 'petal' | 'snow' | 'leaf' | 'firefly';
+}
+
+/** 風格自己的限制：沙漠綠洲不下雨雪也不起霧、雪地的雨變成雪、晚上的風格沒有彩虹 */
+export function weatherAtHome(weather: Weather, style: HomeWeatherStyle): Weather {
+  if (style.id === 'desert') return weather === 'rainbow' ? weather : 'clear';
+  if (style.drift === 'snow' && weather === 'rain') return 'snow';
+  if (style.night && weather === 'rainbow') return 'clear';
+  return weather;
+}
+
+/** 下雨下雪時，風格原本飄的花瓣、葉子、螢火蟲先收起來，才不會和雨雪疊在一起 */
+export function homeDriftIn<T extends string>(
+  weather: Weather,
+  drift: T | undefined,
+): T | undefined {
+  return weather === 'rain' || weather === 'snow' ? undefined : drift;
+}
+
+/** 庭院各畫質的雨絲與雪花數量（低畫質沒有） */
+export const HOME_RAIN_BY_QUALITY = { low: 0, medium: 40, high: 70 } as const;
+export const HOME_SNOW_BY_QUALITY = { low: 0, medium: 28, high: 48 } as const;
+
+/** 在屋內聽到的雨聲比庭院小（隔著屋頂） */
+export const INDOOR_AMBIENCE_SCALE = 0.45;
+
+/** 「我的家」雨聲的倍數：庭院原本的音量，屋內小聲一點 */
+export function homeAmbienceScale(area: 'indoor' | 'yard'): number {
+  return area === 'indoor' ? INDOOR_AMBIENCE_SCALE : 1;
+}
+
+/** 庭院裡的角色撐不撐傘：下雨下雪才撐，正在用家具（睡覺、泡澡…）的時候先收起來 */
+export function homeUmbrella(weather: Weather, usingFurniture: boolean): Umbrella | null {
+  return usingFurniture ? null : umbrellaFor(weather);
+}
+
+/** 標題後面多加的字：晴天不加，其他例如「・下雨」 */
+export function homeWeatherSuffix(weather: Weather): string {
+  return weather === 'clear' ? '' : `・${WEATHER_NAMES[weather]}`;
 }
