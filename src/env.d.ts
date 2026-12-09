@@ -513,6 +513,12 @@ interface WgzDebugState {
   home?: {
     area: string;
     style: string;
+    /** 現在的天氣（T056）；屋內看不到雨雪，但聽得到雨聲 */
+    weather: string;
+    /** 庭院裡雨絲、雪花、霧一共幾個會動的東西 */
+    weatherMoving: number;
+    /** 每個角色手上的傘（順序同 residents）；沒撐是 null */
+    umbrellas: (string | null)[];
     residents: string[];
     /** 擺出來的家具（這個場景的） */
     pieces: ({ id: string } & WgzRect)[];

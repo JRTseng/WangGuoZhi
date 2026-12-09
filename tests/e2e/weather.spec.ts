@@ -121,3 +121,123 @@ test('T055 天氣延伸：點小牌子關掉天氣變晴天，再點打開，重
   expect(s.lobby!.umbrella).toBe('leaf');
   expect(s.audio!.ambience).toBe('rain');
 });
+
+/** 改存檔裡「我的家」的場景與風格，再帶著指定的天氣進「我的家」 */
+async function openHome(
+  page: Parameters<typeof wgz>[0],
+  weather: string,
+  home: { area: string; style?: string },
+  extra: (state: { settings: Record<string, unknown> }) => void = () => undefined,
+) {
+  await page.evaluate(
+    ([patch, fn]) => {
+      const save = JSON.parse(localStorage.getItem('wgz-save')!);
+      Object.assign(save.state.home, patch);
+      new Function('state', `(${fn})(state)`)(save.state);
+      localStorage.setItem('wgz-save', JSON.stringify(save));
+    },
+    [home, extra.toString()] as const,
+  );
+  await openLobby(page, `?fast=1${weather ? `&weather=${weather}` : ''}`);
+  await tap(page, (await wgz(page)).lobby!.buttons.home);
+  await waitScene(page, 'HomeScene');
+  await page.waitForFunction(() => (window.__WGZ__?.home?.pets.length ?? 0) > 0);
+  return (await wgz(page)).home!;
+}
+
+test('T056 庭院天氣：下雨下雪有雨絲雪花、角色撐傘，屋內只聽得到小聲的雨', async ({ page }) => {
+  await openLobby(page, '?fast=1');
+  // 先進一次組隊畫面再回來，確定存檔已經寫出來
+  await tap(page, (await wgz(page)).lobby!.buttons.team);
+  await waitScene(page, 'TeamScene');
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+
+  // 晴天：沒有雨雪、不撐傘、沒有雨聲
+  let h = await openHome(page, '', { area: 'yard', style: 'meadow' });
+  expect(h.weather).toBe('clear');
+  expect(h.weatherMoving).toBe(0);
+  expect(h.umbrellas.every((u) => u === null)).toBe(true);
+  expect((await wgz(page)).audio!.ambience).toBeNull();
+
+  // 下雨：雨絲、葉子傘、雨聲
+  h = await openHome(page, 'rain', { area: 'yard' });
+  expect(h.weather).toBe('rain');
+  expect(h.weatherMoving).toBeGreaterThan(0);
+  expect(h.umbrellas.length).toBeGreaterThan(0);
+  expect(h.umbrellas.every((u) => u === 'leaf' || u === null)).toBe(true);
+  expect(h.umbrellas).toContain('leaf');
+  let s = await wgz(page);
+  expect(s.audio!.ambience).toBe('rain');
+  const outside = s.audio!.ambienceLevel;
+  expect(outside).toBeGreaterThan(0);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${SHOTS}/home-yard-rain.png` });
+
+  // 屋內：看不到雨、不撐傘，雨聲比較小
+  h = await openHome(page, 'rain', { area: 'indoor' });
+  expect(h.weather).toBe('rain');
+  expect(h.weatherMoving).toBe(0);
+  expect(h.umbrellas.every((u) => u === null)).toBe(true);
+  s = await wgz(page);
+  expect(s.audio!.ambience).toBe('rain');
+  expect(s.audio!.ambienceLevel).toBeGreaterThan(0);
+  expect(s.audio!.ambienceLevel).toBeLessThan(outside);
+
+  // 回主頁雨聲回到原本的音量；去別的畫面就停
+  await tap(page, s.backButton!);
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).audio!.ambienceLevel).toBeCloseTo(outside);
+
+  // 下雪：雪花、油紙傘、沒有聲音
+  h = await openHome(page, 'snow', { area: 'yard' });
+  expect(h.weather).toBe('snow');
+  expect(h.weatherMoving).toBeGreaterThan(0);
+  expect(h.umbrellas).toContain('paper');
+  expect((await wgz(page)).audio!.ambience).toBeNull();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${SHOTS}/home-yard-snow.png` });
+
+  // 起霧與彩虹
+  h = await openHome(page, 'fog', { area: 'yard' });
+  expect(h.weather).toBe('fog');
+  expect(h.weatherMoving).toBeGreaterThan(0);
+  expect(h.umbrellas.every((u) => u === null)).toBe(true);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}/home-yard-fog.png` });
+  h = await openHome(page, 'rainbow', { area: 'yard' });
+  expect(h.weather).toBe('rainbow');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}/home-yard-rainbow.png` });
+});
+
+test('T056 庭院天氣：風格的限制、低畫質、天氣開關', async ({ page }) => {
+  await openLobby(page, '?fast=1');
+  await tap(page, (await wgz(page)).lobby!.buttons.team);
+  await waitScene(page, 'TeamScene');
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+
+  // 沙漠不下雨、雪地的雨變成雪、晚上沒有彩虹
+  expect((await openHome(page, 'rain', { area: 'yard', style: 'desert' })).weather).toBe('clear');
+  expect((await openHome(page, 'rain', { area: 'yard', style: 'snow' })).weather).toBe('snow');
+  expect((await openHome(page, 'rainbow', { area: 'yard', style: 'night' })).weather).toBe('clear');
+
+  // 低畫質：沒有會動的雨絲，傘還是撐著
+  let h = await openHome(page, 'rain', { area: 'yard', style: 'meadow' }, (state) => {
+    state.settings.quality = 'low';
+  });
+  expect(h.weather).toBe('rain');
+  expect(h.weatherMoving).toBe(0);
+  expect(h.umbrellas).toContain('leaf');
+
+  // 天氣關掉：庭院固定晴天，沒有傘也沒有雨聲
+  h = await openHome(page, 'rain', { area: 'yard' }, (state) => {
+    state.settings.quality = 'high';
+    state.settings.weather = false;
+  });
+  expect(h.weather).toBe('clear');
+  expect(h.weatherMoving).toBe(0);
+  expect(h.umbrellas.every((u) => u === null)).toBe(true);
+  expect((await wgz(page)).audio!.ambience).toBeNull();
+});

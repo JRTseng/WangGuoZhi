@@ -127,6 +127,17 @@ function rainbow(p: Paint): void {
   const cx = p.w * 0.44;
   const cy = p.hy + 12;
   const outer = Math.min(p.w * 0.34, p.hy * 0.92);
+  drawRainbow(g, cx, cy, outer, band);
+}
+
+/** 一道彩虹（半圓，由外到內七個顏色）；「我的家」庭院也用（T056） */
+export function drawRainbow(
+  g: Phaser.GameObjects.Graphics,
+  cx: number,
+  cy: number,
+  outer: number,
+  band = 6,
+): void {
   RAINBOW.forEach((color, i) => {
     g.lineStyle(band, color, 0.42);
     g.beginPath();

@@ -3,6 +3,14 @@ import { MOODS, moodAt, type MoodKey } from './atmosphere';
 import {
   AMBIENCE_LAYERS,
   AMBIENCE_VOLUME,
+  HOME_RAIN_BY_QUALITY,
+  HOME_SNOW_BY_QUALITY,
+  INDOOR_AMBIENCE_SCALE,
+  homeAmbienceScale,
+  homeDriftIn,
+  homeUmbrella,
+  homeWeatherSuffix,
+  weatherAtHome,
   RAINBOW_CHANCE,
   SEASONS,
   SLOTS_PER_DAY,
@@ -239,5 +247,59 @@ describe('T055 天氣延伸', () => {
     expect(ambienceLevel(true, 0.4)).toBeLessThan(ambienceLevel(true, 1));
     expect(ambienceLevel(true, 1.6)).toBeGreaterThan(ambienceLevel(true, 1));
     expect(AMBIENCE_VOLUME).toBeLessThan(0.5);
+  });
+});
+
+describe('T056「我的家」庭院天氣', () => {
+  it('風格的限制：沙漠不下雨雪也不起霧、雪地的雨變成雪、晚上沒有彩虹', () => {
+    for (const w of ['rain', 'snow', 'fog'] as const) {
+      expect(weatherAtHome(w, { id: 'desert' })).toBe('clear');
+    }
+    expect(weatherAtHome('rainbow', { id: 'desert' })).toBe('rainbow');
+    expect(weatherAtHome('rain', { id: 'snow', drift: 'snow' })).toBe('snow');
+    expect(weatherAtHome('rainbow', { id: 'night', night: true, drift: 'firefly' })).toBe('clear');
+    expect(weatherAtHome('rain', { id: 'night', night: true })).toBe('rain');
+    for (const w of WEATHERS) expect(weatherAtHome(w, { id: 'meadow' })).toBe(w);
+  });
+
+  it('下雨下雪時風格原本飄的東西收起來，其他天氣照舊', () => {
+    expect(homeDriftIn('rain', 'petal')).toBeUndefined();
+    expect(homeDriftIn('snow', 'firefly')).toBeUndefined();
+    expect(homeDriftIn('clear', 'petal')).toBe('petal');
+    expect(homeDriftIn('fog', 'leaf')).toBe('leaf');
+    expect(homeDriftIn('rainbow', undefined)).toBeUndefined();
+  });
+
+  it('低畫質沒有雨絲雪花，畫質越高越多，而且比主頁少', () => {
+    for (const t of [HOME_RAIN_BY_QUALITY, HOME_SNOW_BY_QUALITY]) {
+      expect(t.low).toBe(0);
+      expect(t.medium).toBeGreaterThan(0);
+      expect(t.high).toBeGreaterThan(t.medium);
+    }
+  });
+
+  it('屋內的雨聲比庭院小', () => {
+    expect(homeAmbienceScale('yard')).toBe(1);
+    expect(homeAmbienceScale('indoor')).toBe(INDOOR_AMBIENCE_SCALE);
+    expect(INDOOR_AMBIENCE_SCALE).toBeGreaterThan(0);
+    expect(INDOOR_AMBIENCE_SCALE).toBeLessThan(1);
+    expect(ambienceLevel(true, 1, INDOOR_AMBIENCE_SCALE)).toBeCloseTo(
+      AMBIENCE_VOLUME * INDOOR_AMBIENCE_SCALE,
+    );
+    expect(ambienceLevel(false, 1, INDOOR_AMBIENCE_SCALE)).toBe(0);
+  });
+
+  it('下雨撐葉子傘、下雪撐油紙傘，用家具的時候收起來', () => {
+    expect(homeUmbrella('rain', false)).toBe('leaf');
+    expect(homeUmbrella('snow', false)).toBe('paper');
+    expect(homeUmbrella('rain', true)).toBeNull();
+    expect(homeUmbrella('clear', false)).toBeNull();
+    expect(homeUmbrella('fog', false)).toBeNull();
+  });
+
+  it('標題：晴天不加字，其他加上天氣', () => {
+    expect(homeWeatherSuffix('clear')).toBe('');
+    expect(homeWeatherSuffix('rain')).toBe('・下雨');
+    expect(homeWeatherSuffix('rainbow')).toBe('・彩虹');
   });
 });
