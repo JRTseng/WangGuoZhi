@@ -283,6 +283,8 @@ interface WgzDebugState {
   };
   /** 活動事件「刺青老鼠幫」畫面（T034） */
   rats?: {
+    /** 這個畫面的天氣（T057） */
+    weather: string;
     open: boolean;
     tier: number;
     wavesLeft: number;
@@ -291,6 +293,8 @@ interface WgzDebugState {
   };
   /** 登天塔畫面 */
   tower?: {
+    /** 這個畫面的天氣（T057） */
+    weather: string;
     open: boolean;
     floor: number;
     last: number;
@@ -654,6 +658,9 @@ interface WgzDebugState {
   /** 戰鬥畫面（BattleScene） */
   battle?: {
     stageId: string;
+    /** 戰場的天氣（T057）與背景裡有幾個會動的東西 */
+    weather: string;
+    backgroundMoving: number;
     /** 打完才知道勝負（T023 起一步一步打），還在打的時候是 null */
     win: boolean | null;
     /** playing：播放中；result：已顯示結算 */
@@ -809,6 +816,8 @@ interface WgzDebugState {
     chapters: ({ id: string; unlocked: boolean } & WgzRect)[];
     nodes: ({ id: string; state: 'locked' | 'open' | 'cleared'; boss: boolean } & WgzRect)[];
     stagePanel: { stageId: string; go: WgzRect; teamMax: number; enemies: number } | null;
+    /** 地圖的天氣（T057） */
+    weather: string;
   };
 
   /** 出征選隊伍（ExpeditionScene） */

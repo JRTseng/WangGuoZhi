@@ -2,7 +2,7 @@ import { bondView, whisperView } from '../logic/bond';
 import Phaser from 'phaser';
 import { COLORS, FONT_FAMILY } from '../config';
 import { DOGS, type DogData } from '../data/dogs';
-import { findStage, type StageData } from '../data/regions';
+import { findRegionOfStage, findStage, type StageData } from '../data/regions';
 import { battleSeedFromSearch } from '../logic/battle';
 import {
   TEAM_MIN,
@@ -39,7 +39,7 @@ import { headLook } from './components/headLook';
 import { autoNextOption, nextLabel, openMap, planNext, startNext } from './components/nextStage';
 import { ResultPanel } from './components/ResultPanel';
 import { StaminaShop, type ShopKind } from './components/StaminaShop';
-import { drawHeader, patchDebug, resetDebug, viewOf } from './ui';
+import { drawHeader, patchDebug, resetDebug, startFieldWeather, viewOf } from './ui';
 
 const BAR_HEIGHT = 56;
 /** 多久更新一次體力與倒數顯示 */
@@ -112,6 +112,8 @@ export class ExpeditionScene extends Phaser.Scene {
       return;
     }
     const stage = this.stage;
+    // 選隊伍沒有場景圖，但雨聲接著出征地圖下下去（T057）
+    startFieldWeather(findRegionOfStage(stage.id)?.theme ?? 'slope');
     const { w, h, landscape } = viewOf(this);
     this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
     const brief = `${costText()}・建議戰力 ${stage.recommendedPower}・可上陣 ${this.max} 隻`;

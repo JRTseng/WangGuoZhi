@@ -19,7 +19,8 @@ import { getState, tick, timeOptions } from '../state/store';
 import { Button } from './components/Button';
 import { DogSprite } from './components/DogSprite';
 import { Scenery } from './components/Scenery';
-import { addText, drawHeader, patchDebug, resetDebug, viewOf } from './ui';
+import { addText, drawHeader, patchDebug, resetDebug, startFieldWeather, viewOf } from './ui';
+import { fieldWeatherSuffix } from '../logic/weather';
 
 const BAR = 56;
 
@@ -41,15 +42,16 @@ export class RatScene extends Phaser.Scene {
     const o = timeOptions();
     const tier = ratTier(st);
     const stage = ratStage(tier)!;
-    new Scenery(
-      this,
-      { x: 0, y: 0, width: w, height: h },
-      findRegionOfStage(stage.id)?.theme ?? 'slope',
-      'low',
-      0.4,
-    );
+    const theme = findRegionOfStage(stage.id)?.theme ?? 'slope';
+    const weather = startFieldWeather(theme);
+    new Scenery(this, { x: 0, y: 0, width: w, height: h }, theme, 'low', 0.4, 'day', weather);
     this.add.rectangle(0, 0, w, h, 0xf4e9d8, 0.4).setOrigin(0, 0);
-    const back = drawHeader(this, '刺青老鼠幫來襲', () => this.scene.start('LobbyScene'), BAR);
+    const back = drawHeader(
+      this,
+      `刺青老鼠幫來襲${fieldWeatherSuffix(weather)}`,
+      () => this.scene.start('LobbyScene'),
+      BAR,
+    );
 
     // ---- 左邊：老鼠幫 ----
     const stageW = Math.min(330, w * 0.4);
@@ -156,6 +158,7 @@ export class RatScene extends Phaser.Scene {
     patchDebug({
       backButton: back,
       rats: {
+        weather,
         open: unlocked && inHours,
         tier,
         wavesLeft: left3,

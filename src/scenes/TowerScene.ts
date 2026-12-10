@@ -20,7 +20,8 @@ import { Button } from './components/Button';
 import { playSfx } from './components/audio';
 import { drawDogHead } from './components/dogArt';
 import { Scenery } from './components/Scenery';
-import { addText, drawHeader, patchDebug, resetDebug, viewOf } from './ui';
+import { addText, drawHeader, patchDebug, resetDebug, startFieldWeather, viewOf } from './ui';
+import { fieldWeatherSuffix, type Weather } from '../logic/weather';
 
 const BAR = 56;
 const GOLD = 0xd99a1c;
@@ -34,6 +35,7 @@ const DONE = 0x4f8a3c;
 export class TowerScene extends Phaser.Scene {
   private body!: Phaser.GameObjects.Container;
   private toast: Phaser.GameObjects.Text | null = null;
+  private weather: Weather = 'clear';
 
   constructor() {
     super('TowerScene');
@@ -47,15 +49,16 @@ export class TowerScene extends Phaser.Scene {
     const now = Date.now();
     const next = towerNextFloor(st, now, timeOptions());
     const showing = towerStage(next || TOWER_FLOORS)!;
-    new Scenery(
-      this,
-      { x: 0, y: 0, width: w, height: h },
-      findRegionOfStage(showing.id)?.theme ?? 'cloud',
-      'low',
-      0.4,
-    );
+    const theme = findRegionOfStage(showing.id)?.theme ?? 'cloud';
+    this.weather = startFieldWeather(theme);
+    new Scenery(this, { x: 0, y: 0, width: w, height: h }, theme, 'low', 0.4, 'day', this.weather);
     this.add.rectangle(0, 0, w, h, 0xf4e9d8, 0.45).setOrigin(0, 0);
-    const back = drawHeader(this, '登天塔', () => this.scene.start('LobbyScene'), BAR);
+    const back = drawHeader(
+      this,
+      `登天塔${fieldWeatherSuffix(this.weather)}`,
+      () => this.scene.start('LobbyScene'),
+      BAR,
+    );
     this.body = this.add.container(0, 0);
     this.render();
     patchDebug({ backButton: back });
@@ -196,6 +199,7 @@ export class TowerScene extends Phaser.Scene {
     patchDebug({
       resources: { ...st.resources },
       tower: {
+        weather: this.weather,
         open,
         floor: t.floor,
         last: t.last,

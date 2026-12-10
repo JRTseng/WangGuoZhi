@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { COLORS, FONT_FAMILY } from '../config';
 import { dayTimeFor, dayTimeFromSearch, type DayTime, type MoodKey } from '../logic/atmosphere';
 import {
+  FIELD_AMBIENCE_SCALE,
+  ambienceFor,
   effectiveWeather,
   rollWeather,
   weatherAtHome,
@@ -17,7 +19,7 @@ import { gameSizeFor, orientationFor } from '../logic/orientation';
 import { renderScale, renderScaleFor, renderScaleFromSearch } from '../logic/resolution';
 import type { Quality } from '../state/gameState';
 import { getState } from '../state/store';
-import { audioDebug, playSfx } from './components/audio';
+import { audioDebug, playSfx, setAmbience } from './components/audio';
 
 /** 目前的畫面尺寸與方向（直式 390 x 844，橫式 844 x 390） */
 export interface View {
@@ -83,6 +85,16 @@ export function currentHomeWeather(style: HomeWeatherStyle): Weather {
       ? 'clear'
       : weatherAtHome(rollWeather(weatherSlot(Date.now())), style),
   );
+}
+
+/**
+ * 出征路上的天氣（T057）：和主頁同一次抽的結果，套上那個場景自己的限制，
+ * 順便把雨聲開成比較小聲的（晴天、下雪就關掉）。出征地圖、選隊伍、戰鬥、登天塔、老鼠幫都用這個。
+ */
+export function startFieldWeather(scene: MoodKey): Weather {
+  const weather = currentWeather(scene);
+  setAmbience(ambienceFor(weather), FIELD_AMBIENCE_SCALE);
+  return weather;
 }
 
 /** 畫布要開多大：版面 844 x 390 乘上解析度倍數 */
