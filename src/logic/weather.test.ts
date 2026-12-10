@@ -3,6 +3,11 @@ import { MOODS, moodAt, type MoodKey } from './atmosphere';
 import {
   AMBIENCE_LAYERS,
   AMBIENCE_VOLUME,
+  FIELD_AMBIENCE_SCALE,
+  FIELD_SCENES,
+  battleShade,
+  fieldWeatherSuffix,
+  keepsAmbience,
   HOME_RAIN_BY_QUALITY,
   HOME_SNOW_BY_QUALITY,
   INDOOR_AMBIENCE_SCALE,
@@ -301,5 +306,48 @@ describe('T056「我的家」庭院天氣', () => {
     expect(homeWeatherSuffix('clear')).toBe('');
     expect(homeWeatherSuffix('rain')).toBe('・下雨');
     expect(homeWeatherSuffix('rainbow')).toBe('・彩虹');
+  });
+});
+
+describe('T057 出征路上的天氣', () => {
+  it('主頁、我的家與出征路上的畫面自己管雨聲，其他畫面不管', () => {
+    for (const key of ['LobbyScene', 'HomeScene', ...FIELD_SCENES]) {
+      expect(keepsAmbience(key)).toBe(true);
+    }
+    for (const key of ['TrainingScene', 'RecruitScene', 'StoryScene', 'GearScene', '']) {
+      expect(keepsAmbience(key)).toBe(false);
+    }
+    expect(FIELD_SCENES).toContain('BattleScene');
+    expect(FIELD_SCENES).toContain('ExpeditionScene');
+  });
+
+  it('出征路上的雨聲比主頁小、比屋內大', () => {
+    expect(FIELD_AMBIENCE_SCALE).toBeLessThan(1);
+    expect(FIELD_AMBIENCE_SCALE).toBeGreaterThan(INDOOR_AMBIENCE_SCALE);
+    expect(ambienceLevel(true, 1, FIELD_AMBIENCE_SCALE)).toBeCloseTo(
+      AMBIENCE_VOLUME * FIELD_AMBIENCE_SCALE,
+    );
+    expect(ambienceLevel(false, 1, FIELD_AMBIENCE_SCALE)).toBe(0);
+  });
+
+  it('標題後面的字：晴天不加', () => {
+    expect(fieldWeatherSuffix('clear')).toBe('');
+    expect(fieldWeatherSuffix('snow')).toBe('・下雪');
+    expect(fieldWeatherSuffix('fog')).toBe('・起霧');
+  });
+
+  it('戰鬥背景壓暗：晴天照原本的 0.12，其他天氣不會壓得更暗', () => {
+    expect(battleShade('clear')).toBe(0.12);
+    for (const w of WEATHERS) {
+      expect(battleShade(w)).toBeGreaterThanOrEqual(0);
+      expect(battleShade(w)).toBeLessThanOrEqual(0.12);
+    }
+    expect(battleShade('rain')).toBeLessThan(battleShade('snow'));
+  });
+
+  it('戰場的限制和主頁同一套：黃沙道不下雨、赤焰嶺不下雪、雪嶺的雨變成雪', () => {
+    expect(weatherInScene('rain', 'desert')).toBe('clear');
+    expect(weatherInScene('snow', 'volcano')).toBe('clear');
+    expect(weatherInScene('rain', 'snow')).toBe('snow');
   });
 });

@@ -16,7 +16,16 @@ import { tick, timeOptions } from '../state/store';
 import { drawDogHead } from './components/dogArt';
 import { makeTapArea } from './components/hitArea';
 import { Scenery } from './components/Scenery';
-import { addText, drawHeader, openModal, patchDebug, resetDebug, viewOf } from './ui';
+import {
+  addText,
+  drawHeader,
+  openModal,
+  patchDebug,
+  resetDebug,
+  startFieldWeather,
+  viewOf,
+} from './ui';
+import { fieldWeatherSuffix } from '../logic/weather';
 
 const BAR = 56;
 const NODE_R = 28;
@@ -53,17 +62,23 @@ export class CampaignScene extends Phaser.Scene {
     const region = REGIONS[this.chapter];
     const st = tick();
 
+    // 天氣（T057）：和主頁同一次抽的結果；地圖是不會動的圖，雨絲雪花也是靜止的
+    const weather = startFieldWeather(region.theme);
     new Scenery(
       this,
       { x: 0, y: 0, width: w, height: h },
       region.theme,
       'low',
       landscape ? 0.45 : 0.3,
+      'day',
+      weather,
     );
     this.add.rectangle(0, 0, w, h, 0xf4e9d8, 0.35).setOrigin(0, 0);
 
-    const back = drawHeader(this, `出征・${chapterName(region.chapter)} ${region.name}`, () =>
-      this.scene.start('LobbyScene'),
+    const back = drawHeader(
+      this,
+      `出征・${chapterName(region.chapter)} ${region.name}${fieldWeatherSuffix(weather)}`,
+      () => this.scene.start('LobbyScene'),
     );
 
     // ---- 章節分頁 ----
@@ -130,7 +145,7 @@ export class CampaignScene extends Phaser.Scene {
 
     patchDebug({
       backButton: back,
-      map: { chapter: this.chapter, chapters, nodes, stagePanel: null },
+      map: { chapter: this.chapter, chapters, nodes, stagePanel: null, weather },
     });
   }
 

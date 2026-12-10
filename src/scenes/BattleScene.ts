@@ -54,7 +54,8 @@ import { playSfx } from './components/audio';
 import { autoNextOption, nextLabel, openMap, planNext, startNext } from './components/nextStage';
 import { playUltimate } from './components/UltimateShow';
 import { playVoiceCue } from './components/voice';
-import { addText, patchDebug, resetDebug, viewOf } from './ui';
+import { addText, patchDebug, resetDebug, startFieldWeather, viewOf } from './ui';
+import { battleShade, fieldWeatherSuffix, type Weather } from '../logic/weather';
 
 export interface BattleSceneData {
   /** 打完回地圖時停在哪一章 */
@@ -149,6 +150,8 @@ export class BattleScene extends Phaser.Scene {
   /** 正在播的大絕招（給測試與語音掛點看）與已經播了幾次 */
   private ult: ShowUlt | null = null;
   private ultCount = 0;
+  private weather: Weather = 'clear';
+  private sceneryMoving = 0;
   private lastVoiceCue: string | null = null;
 
   constructor() {
@@ -252,22 +255,35 @@ export class BattleScene extends Phaser.Scene {
 
   private drawStage(w: number, h: number, landscape: boolean): void {
     const theme = findRegionOfStage(this.stage!.id)?.theme ?? 'slope';
-    new Scenery(
+    // 天氣（T057）：和主頁同一次抽的結果，雨絲雪花在角色後面；只是外觀，不影響勝負
+    this.weather = startFieldWeather(theme);
+    const scenery = new Scenery(
       this,
       { x: 0, y: 0, width: w, height: h },
       theme,
       getState().settings.quality,
       landscape ? 0.45 : 0.4,
+      'day',
+      this.weather,
     ).setDepth(-10);
-    // 壓暗一點，讓角色與數字清楚
-    this.add.rectangle(0, 0, w, h, 0x000000, 0.12).setOrigin(0, 0).setDepth(-9);
+    this.sceneryMoving = scenery.moving;
+    // 壓暗一點，讓角色與數字清楚（下雨本來就暗，少壓一點）
+    this.add
+      .rectangle(0, 0, w, h, 0x000000, battleShade(this.weather))
+      .setOrigin(0, 0)
+      .setDepth(-9);
 
     const bar = this.layout.barHeight;
     this.add.rectangle(0, 0, w, bar, COLORS.bar).setOrigin(0, 0);
-    addText(this, 16, bar / 2, `戰鬥・${this.stage!.name}`, 20, COLORS.barText, true).setOrigin(
-      0,
-      0.5,
-    );
+    addText(
+      this,
+      16,
+      bar / 2,
+      `戰鬥・${this.stage!.name}${fieldWeatherSuffix(this.weather)}`,
+      20,
+      COLORS.barText,
+      true,
+    ).setOrigin(0, 0.5);
     this.roundLabel = addText(this, w / 2, bar + 6, '', 16, '#ffffff', true)
       .setOrigin(0.5, 0)
       .setBackgroundColor('#3b2a1acc')
@@ -885,6 +901,8 @@ export class BattleScene extends Phaser.Scene {
     patchDebug({
       battle: {
         stageId: this.stage!.id,
+        weather: this.weather,
+        backgroundMoving: this.sceneryMoving,
         win: this.record ? this.record.win : null,
         phase: this.phase,
         speed: this.speed,

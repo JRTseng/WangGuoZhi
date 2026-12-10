@@ -198,7 +198,7 @@ export function weatherChipText(on: boolean, season: Season, weather: Weather): 
 
 /** 點小牌子切換開關後跳出來的那句話 */
 export function weatherToggleText(on: boolean): string {
-  return on ? '天氣打開了：跟著季節與時段變化' : '天氣關掉了：主頁固定晴天，再點一下打開';
+  return on ? '天氣打開了：跟著季節與時段變化' : '天氣關掉了：到處都固定晴天，再點一下打開';
 }
 
 /** 主頁角色手上的傘：葉子傘（下雨）、油紙傘（下雪） */
@@ -311,4 +311,48 @@ export function homeUmbrella(weather: Weather, usingFurniture: boolean): Umbrell
 /** 標題後面多加的字：晴天不加，其他例如「・下雨」 */
 export function homeWeatherSuffix(weather: Weather): string {
   return weather === 'clear' ? '' : `・${WEATHER_NAMES[weather]}`;
+}
+
+// ---- T057 出征路上的天氣（出征地圖、選隊伍、戰鬥、登天塔、老鼠幫） ----
+
+/** 有雨聲的畫面：主頁（T055）、「我的家」（T056），加上出征路上這幾個 */
+export const FIELD_SCENES = [
+  'CampaignScene',
+  'ExpeditionScene',
+  'BattleScene',
+  'TowerScene',
+  'RatScene',
+] as const;
+
+/** 這個畫面自己會管雨聲嗎；不會管的畫面一進去就把雨聲關掉 */
+export function keepsAmbience(sceneKey: string): boolean {
+  return (
+    sceneKey === 'LobbyScene' ||
+    sceneKey === 'HomeScene' ||
+    (FIELD_SCENES as readonly string[]).includes(sceneKey)
+  );
+}
+
+/** 出征路上的雨聲比主頁小，才不會蓋過打鬥的音效 */
+export const FIELD_AMBIENCE_SCALE = 0.6;
+
+/** 標題後面多加的字（和「我的家」同一套）：晴天不加，其他例如「・下雨」 */
+export function fieldWeatherSuffix(weather: Weather): string {
+  return homeWeatherSuffix(weather);
+}
+
+/**
+ * 戰鬥畫面背景再壓暗多少：晴天照原本的 0.12；
+ * 下雨的色調本來就暗了，少壓一點，角色與數字才不會糊在一起。
+ */
+export const BATTLE_SHADE: Record<Weather, number> = {
+  clear: 0.12,
+  fog: 0.1,
+  rain: 0.04,
+  snow: 0.08,
+  rainbow: 0.12,
+};
+
+export function battleShade(weather: Weather): number {
+  return BATTLE_SHADE[weather];
 }
