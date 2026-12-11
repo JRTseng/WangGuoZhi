@@ -11,6 +11,7 @@ import { installMode, promptInstall } from './install';
 import { closeSaveTransfer, openSaveTransfer } from './SaveTransfer';
 import { INSTALL_CANCEL_TEXT, INSTALL_DONE_TEXT, IOS_INSTALL_HINT } from '../../logic/pwa';
 import { lordExpNeeded, lordTitle } from '../../logic/lord';
+import { profileName } from '../../logic/profile';
 import { nextVolume, volumeText } from '../../logic/volume';
 import { playSfx } from './audio';
 
@@ -35,6 +36,7 @@ type Key =
   | 'fullscreen'
   | 'install'
   | 'transfer'
+  | 'profile'
   | 'reset'
   | 'close';
 
@@ -91,10 +93,23 @@ export class SettingsPanel {
         this.scene,
         box.x + pad,
         box.y + 39,
-        `城主 Lv.${lord.level}「${lordTitle(lord.level)}」${lordNeed ? `・經驗 ${lord.exp}/${lordNeed}` : '・已滿級'}\u3000ID：WGZ-000001（尚未綁定帳號）`,
+        `${profileName(getState())}\u3000Lv.${lord.level}「${lordTitle(lord.level)}」${lordNeed ? `・經驗 ${lord.exp}/${lordNeed}` : '・已滿級'}\u3000ID：WGZ-000001`,
         13,
         COLORS.inkSoft,
       ),
+    );
+
+    // 右上角：城主名片（T058）
+    this.pill(
+      { x: box.x + box.width - pad - 118, y: box.y + 10, width: 118, height: 44 },
+      '城主名片',
+      COLORS.button,
+      true,
+      'profile',
+      () => {
+        closeSaveTransfer();
+        this.scene.scene.start('ProfileScene');
+      },
     );
 
     // 欄位：直式一欄，橫式兩欄

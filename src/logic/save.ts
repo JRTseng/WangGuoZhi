@@ -40,6 +40,7 @@ import { sanitizeSignin } from './signin';
 import { sanitizeCodex } from './codex';
 import { sanitizeGuide } from './guide';
 import { sanitizeToday } from './today';
+import { sanitizeProfile } from './profile';
 import { sanitizeMall } from './mall';
 import { sanitizeBond } from './bond';
 import { sanitizeMail } from './mail';
@@ -489,6 +490,8 @@ export function sanitizeState(raw: unknown, now: number): GameState {
     guide: sanitizeGuide(raw.guide),
     // 今日行程（T053）
     today: sanitizeToday(raw.today),
+    // 城主名片（T058）
+    profile: sanitizeProfile(raw.profile),
   };
 }
 
