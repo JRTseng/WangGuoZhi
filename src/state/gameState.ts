@@ -2,6 +2,7 @@ import type { HomeState } from '../logic/home';
 import type { CodexState } from '../logic/codex';
 import type { GuideState } from '../logic/guide';
 import type { TodayState } from '../logic/today';
+import type { ProfileState } from '../logic/profile';
 import type { MallState } from '../logic/mall';
 import type { BondState, BondUp } from '../logic/bond';
 import type { MailState } from '../logic/mail';
@@ -400,6 +401,8 @@ export interface GameState {
   guide: GuideState;
   /** 今日行程（T053）：哪一天領過全部做完的禮物（規則見 src/logic/today.ts） */
   today: TodayState;
+  /** 城主名片（T058）：玩家取的城主名字（規則見 src/logic/profile.ts） */
+  profile: ProfileState;
 }
 
 /** 體力上限；新遊戲從滿體力開始 */
@@ -475,5 +478,6 @@ export function createInitialState(now: number = Date.now()): GameState {
     bond: { points: {}, day: '', petted: [], gifted: {}, faves: [], heard: {} },
     guide: { claimed: [] },
     today: { claimed: '' },
+    profile: { name: '' },
   };
 }

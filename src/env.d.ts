@@ -281,6 +281,16 @@ interface WgzDebugState {
     result: WgzRect | null;
     switch: WgzRect;
   };
+  /** 城主名片畫面（T058） */
+  profile?: {
+    /** 畫面上顯示的名字（沒取是預設名字） */
+    name: string;
+    /** 玩家有沒有自己取名字 */
+    named: boolean;
+    rename: WgzRect;
+    card: WgzRect;
+    stats: { id: string; label: string; value: string; note: string; rect: WgzRect }[];
+  };
   /** 活動事件「刺青老鼠幫」畫面（T034） */
   rats?: {
     /** 這個畫面的天氣（T057） */

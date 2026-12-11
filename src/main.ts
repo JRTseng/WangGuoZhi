@@ -26,6 +26,7 @@ import { TowerScene } from './scenes/TowerScene';
 import { RatScene } from './scenes/RatScene';
 import { HomeScene } from './scenes/HomeScene';
 import { WarScene } from './scenes/WarScene';
+import { ProfileScene } from './scenes/ProfileScene';
 import { RecruitScene } from './scenes/RecruitScene';
 import { StoryScene } from './scenes/StoryScene';
 import { TeamScene } from './scenes/TeamScene';
@@ -98,6 +99,7 @@ const game = new Phaser.Game({
     RatScene,
     FactionScene,
     WarScene,
+    ProfileScene,
     HomeScene,
     RecruitScene,
     CampaignScene,
