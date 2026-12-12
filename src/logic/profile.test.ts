@@ -37,9 +37,9 @@ describe('城主名字', () => {
   it('不是字串當成沒取', () => {
     expect(cleanName(undefined)).toBe('');
     expect(cleanName(123)).toBe('');
-    expect(sanitizeProfile(null)).toEqual({ name: '' });
-    expect(sanitizeProfile({ name: 5 })).toEqual({ name: '' });
-    expect(sanitizeProfile({ name: '  大耳的主人  ' })).toEqual({ name: '大耳的主人' });
+    expect(sanitizeProfile(null)).toEqual({ name: '', title: '' });
+    expect(sanitizeProfile({ name: 5 })).toEqual({ name: '', title: '' });
+    expect(sanitizeProfile({ name: '  大耳的主人  ' })).toEqual({ name: '大耳的主人', title: '' });
   });
 
   it('沒取名字顯示預設，取了顯示取的', () => {
@@ -61,12 +61,12 @@ describe('城主名字', () => {
 
   it('存檔讀回來名字還在；舊存檔沒有這個欄位當成沒取', () => {
     const named = setProfileName(fresh(), '阿明');
-    expect(deserialize(serialize(named, 0), 0).state.profile).toEqual({ name: '阿明' });
+    expect(deserialize(serialize(named, 0), 0).state.profile).toEqual({ name: '阿明', title: '' });
     const file = JSON.parse(serialize(named, 0));
     delete file.state.profile;
     const old = deserialize(JSON.stringify(file), 0);
     expect(old.status).toBe('ok');
-    expect(old.state.profile).toEqual({ name: '' });
+    expect(old.state.profile).toEqual({ name: '', title: '' });
   });
 });
 

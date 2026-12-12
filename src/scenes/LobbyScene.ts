@@ -52,7 +52,8 @@ import { REGIONS, findStage } from '../data/regions';
 import { RESOURCE_LABELS, type Resources } from '../data/resources';
 import { STORIES } from '../data/stories';
 import { clearAutoSummary, setAuto } from '../logic/auto';
-import { lordExpNeeded, lordTitle } from '../logic/lord';
+import { lordExpNeeded } from '../logic/lord';
+import { shownTitle } from '../logic/titles';
 import { formatAmount, formatCountdown } from '../logic/format';
 import { tapRect, type Rect } from '../logic/layout';
 import { gearOf } from '../logic/equipment';
@@ -219,7 +220,7 @@ export class LobbyScene extends Phaser.Scene {
         weatherOn: getState().settings.weather,
         weatherChip: this.weatherChipRect,
         umbrella: umbrellaFor(this.scenery?.weather ?? 'clear'),
-        lord: { ...getState().lord, title: lordTitle(getState().lord.level) },
+        lord: { ...getState().lord, title: shownTitle(getState()) },
         bond: this.bondDebug(),
         buttons: buttons as NonNullable<WgzDebugState['lobby']>['buttons'],
       },
@@ -866,7 +867,7 @@ export class LobbyScene extends Phaser.Scene {
     c.add([
       g,
       lv,
-      addText(this, tx + lv.width + 8, 11, lordTitle(st.lord.level), 15, LOBBY.text, true),
+      addText(this, tx + lv.width + 8, 11, shownTitle(st), 15, LOBBY.text, true),
       addText(this, tx, 39, `總戰力 ${formatAmount(teamPower(st, st.team))}`, 14, LOBBY.text, true),
       // 設定小齒輪
       addText(this, r.width - 8, r.height - 10, '⚙', 15, LOBBY.goldText).setOrigin(1, 1),

@@ -14,9 +14,11 @@ import { teamPower } from './team';
 export interface ProfileState {
   /** 玩家取的城主名字；空字串是還沒取（畫面上顯示預設名字） */
   name: string;
+  /** 自己選的稱號 id（T059，清單見 src/logic/titles.ts）；空字串是照城主等級的稱號 */
+  title: string;
 }
 
-export const EMPTY_PROFILE: ProfileState = { name: '' };
+export const EMPTY_PROFILE: ProfileState = { name: '', title: '' };
 
 /** 名字最多幾個字 */
 export const PROFILE_NAME_MAX = 8;
@@ -53,8 +55,10 @@ export function setProfileName<S extends HasProfile>(state: S, raw: string): S {
 }
 
 export function sanitizeProfile(raw: unknown): ProfileState {
-  const name = typeof raw === 'object' && raw !== null ? (raw as { name?: unknown }).name : '';
-  return { name: cleanName(name) };
+  const v = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+  // 稱號只存 id；這裡只擋怪東西，id 認不認得、拿到了沒由 shownTitle 判斷
+  const title = typeof v.title === 'string' && /^[a-z0-9-]{1,24}$/.test(v.title) ? v.title : '';
+  return { name: cleanName(v.name), title };
 }
 
 export type ProfileStatId =

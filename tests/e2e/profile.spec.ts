@@ -62,7 +62,7 @@ test('城主名片：改名字馬上換、重開還在，清空回到預設名�
   await expect(prompt).toHaveCount(0);
   await expect.poll(async () => (await wgz(page)).profile!.name).toBe('阿明城主');
   expect((await wgz(page)).profile!.named).toBe(true);
-  expect((await saved(page)).profile).toEqual({ name: '阿明城主' });
+  expect((await saved(page)).profile).toEqual({ name: '阿明城主', title: '' });
 
   // 取消不會改
   await tap(page, (await wgz(page)).profile!.rename);
@@ -82,7 +82,7 @@ test('城主名片：改名字馬上換、重開還在，清空回到預設名�
   await prompt.locator('button[data-act="reset"]').click();
   await expect.poll(async () => (await wgz(page)).profile!.named).toBe(false);
   expect((await wgz(page)).profile!.name).toBe('無名城主');
-  expect((await saved(page)).profile).toEqual({ name: '' });
+  expect((await saved(page)).profile).toEqual({ name: '', title: '' });
 });
 
 test('城主名片：戰績跟著存檔的進度', async ({ page }) => {
@@ -109,4 +109,97 @@ test('城主名片：戰績跟著存檔的進度', async ({ page }) => {
   expect((await stat(page, 'tower')).value).toBe('第 30 層');
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/profile-played.png` });
+});
+
+test('自選稱號：新存檔只有城主等級的稱號，沒拿到的點了不會換', async ({ page }) => {
+  await openLobby(page, '?fast=1');
+  expect((await wgz(page)).lobby!.lord!.title).toBe('小城主');
+  await openProfile(page);
+  const p = (await wgz(page)).profile!;
+  expect(p.title).toBe('小城主');
+  expect(p.titles).toBeNull();
+  expect(p.titleButton.height).toBeGreaterThanOrEqual(44);
+  await tap(page, p.titleButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.titles);
+  const t = (await wgz(page)).profile!.titles!;
+  expect(t).toMatchObject({ owned: 0, total: 15 });
+  expect(t.cells).toHaveLength(16);
+  expect(t.cells[0]).toMatchObject({ id: '', unlocked: true, chosen: true });
+  expect(t.cells.slice(1).every((c) => !c.unlocked)).toBe(true);
+  for (const r of [t.close, ...t.cells.map((c) => c.rect)]) {
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.y).toBeGreaterThanOrEqual(0);
+    expect(r.x + r.width).toBeLessThanOrEqual(844);
+    expect(r.y + r.height).toBeLessThanOrEqual(390);
+    expect(r.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/title-new.png` });
+  // 還沒拿到的：點了沒反應，視窗還開著
+  await tap(page, t.cells[1].rect);
+  await page.waitForTimeout(150);
+  expect((await wgz(page)).profile!.titles).not.toBeNull();
+  expect((await saved(page)).profile.title).toBe('');
+  // 關掉
+  await tap(page, t.close);
+  await expect.poll(async () => (await wgz(page)).profile!.titles).toBeNull();
+  expect((await wgz(page)).profile!.title).toBe('小城主');
+});
+
+test('自選稱號：拿到的點一下掛上，名片、主頁帳號卡都換，重開還在，可以換回來', async ({ page }) => {
+  await openLobby(page, '?fast=1');
+  const s = await saved(page);
+  await patchSave(page, {
+    profile: { name: '阿明城主', title: '' },
+    lord: { level: 23, exp: 800 },
+    quests: { ...s.quests, wins: 120 },
+    tower: { ...s.tower, best: 30 },
+    signin: { ...s.signin, count: 14 },
+  });
+  await openProfile(page);
+  expect((await wgz(page)).profile!.title).toBe('太守');
+  await tap(page, (await wgz(page)).profile!.titleButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.titles);
+  const t = (await wgz(page)).profile!.titles!;
+  expect(t.owned).toBe(4);
+  const cell = (id: string) => t.cells.find((c) => c.id === id)!;
+  expect(cell('win-100')).toMatchObject({ unlocked: true, chosen: false, progress: 100 });
+  expect(cell('win-500')).toMatchObject({ unlocked: false, progress: 120, goal: 500 });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/title-picker.png` });
+
+  await tap(page, cell('win-100').rect);
+  await expect.poll(async () => (await wgz(page)).profile!.title).toBe('百戰老將');
+  expect((await wgz(page)).profile!.titles).toBeNull();
+  expect((await saved(page)).profile).toEqual({ name: '阿明城主', title: 'win-100' });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/title-card.png` });
+
+  // 再打開：掛著的那格標起來
+  await tap(page, (await wgz(page)).profile!.titleButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.titles);
+  expect((await wgz(page)).profile!.titles!.cells.filter((c) => c.chosen).map((c) => c.id)).toEqual(
+    ['win-100'],
+  );
+  // 點視窗外面的遮罩也能關
+  await tap(page, { x: 2, y: 180, width: 10, height: 30 });
+  await expect.poll(async () => (await wgz(page)).profile!.titles).toBeNull();
+
+  // 回主頁：帳號卡跟著換；重新整理還在
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby!.lord!.title).toBe('百戰老將');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/title-lobby.png` });
+  await page.reload();
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby!.lord!.title).toBe('百戰老將');
+
+  // 換回照城主等級
+  await openProfile(page);
+  await tap(page, (await wgz(page)).profile!.titleButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.titles);
+  await tap(page, (await wgz(page)).profile!.titles!.cells[0].rect);
+  await expect.poll(async () => (await wgz(page)).profile!.title).toBe('太守');
+  expect((await saved(page)).profile.title).toBe('');
 });
