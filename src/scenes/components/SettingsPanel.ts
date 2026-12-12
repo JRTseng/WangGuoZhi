@@ -10,7 +10,8 @@ import { makeTapArea } from './hitArea';
 import { installMode, promptInstall } from './install';
 import { closeSaveTransfer, openSaveTransfer } from './SaveTransfer';
 import { INSTALL_CANCEL_TEXT, INSTALL_DONE_TEXT, IOS_INSTALL_HINT } from '../../logic/pwa';
-import { lordExpNeeded, lordTitle } from '../../logic/lord';
+import { lordExpNeeded } from '../../logic/lord';
+import { shownTitle } from '../../logic/titles';
 import { profileName } from '../../logic/profile';
 import { nextVolume, volumeText } from '../../logic/volume';
 import { playSfx } from './audio';
@@ -93,7 +94,7 @@ export class SettingsPanel {
         this.scene,
         box.x + pad,
         box.y + 39,
-        `${profileName(getState())}\u3000Lv.${lord.level}「${lordTitle(lord.level)}」${lordNeed ? `・經驗 ${lord.exp}/${lordNeed}` : '・已滿級'}\u3000ID：WGZ-000001`,
+        `${profileName(getState())}\u3000Lv.${lord.level}「${shownTitle(getState())}」${lordNeed ? `・經驗 ${lord.exp}/${lordNeed}` : '・已滿級'}\u3000ID：WGZ-000001`,
         13,
         COLORS.inkSoft,
       ),

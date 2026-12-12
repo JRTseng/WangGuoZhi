@@ -288,6 +288,24 @@ interface WgzDebugState {
     /** 玩家有沒有自己取名字 */
     named: boolean;
     rename: WgzRect;
+    /** 現在顯示的稱號（T059） */
+    title: string;
+    titleButton: WgzRect;
+    /** 選稱號的視窗；沒開是 null */
+    titles: {
+      close: WgzRect;
+      owned: number;
+      total: number;
+      cells: {
+        id: string;
+        name: string;
+        unlocked: boolean;
+        chosen: boolean;
+        progress: number;
+        goal: number;
+        rect: WgzRect;
+      }[];
+    } | null;
     card: WgzRect;
     stats: { id: string; label: string; value: string; note: string; rect: WgzRect }[];
   };

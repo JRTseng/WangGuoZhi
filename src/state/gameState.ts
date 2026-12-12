@@ -401,7 +401,7 @@ export interface GameState {
   guide: GuideState;
   /** 今日行程（T053）：哪一天領過全部做完的禮物（規則見 src/logic/today.ts） */
   today: TodayState;
-  /** 城主名片（T058）：玩家取的城主名字（規則見 src/logic/profile.ts） */
+  /** 城主名片（T058）：玩家取的城主名字與自選的稱號（T059；規則見 src/logic/profile.ts、titles.ts） */
   profile: ProfileState;
 }
 
@@ -478,6 +478,6 @@ export function createInitialState(now: number = Date.now()): GameState {
     bond: { points: {}, day: '', petted: [], gifted: {}, faves: [], heard: {} },
     guide: { claimed: [] },
     today: { claimed: '' },
-    profile: { name: '' },
+    profile: { name: '', title: '' },
   };
 }

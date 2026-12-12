@@ -1,0 +1,222 @@
+import { REGIONS } from '../data/regions';
+import type { GameState } from '../state/gameState';
+import { BOND_MAX_LEVEL, bondLevel, whisperTotal } from './bond';
+import { codexPageCount } from './codex';
+import { lordTitle } from './lord';
+
+/**
+ * 自選稱號（T059）：玩到一定程度會拿到稱號，在城主名片上挑一個掛著，
+ * 主頁帳號卡、設定面板、名片都顯示它。沒挑（或挑的那個不算數）就照城主等級的稱號。
+ * 全部是純函式；拿到了沒從現有存檔算，存檔只多一個 `profile.title`（稱號 id）。
+ * 稱號只是顯示用，不影響攻防。條件數字都是暫定。
+ */
+export interface TitleDef {
+  id: string;
+  /** 稱號（最多五個字，帳號卡才放得下） */
+  name: string;
+  /** 怎麼拿到，例：「打贏 100 場」 */
+  hint: string;
+  /** 條件要到多少 */
+  goal: number;
+  /** 現在的進度（可以超過 goal） */
+  progress: (state: TitleFields) => number;
+}
+
+type TitleFields = Pick<
+  GameState,
+  | 'cleared'
+  | 'quests'
+  | 'owned'
+  | 'tower'
+  | 'bond'
+  | 'gear'
+  | 'gearStars'
+  | 'signin'
+  | 'rats'
+  | 'redeemedCodes'
+>;
+
+const STAGE_IDS = new Set(REGIONS.flatMap((r) => r.stages.map((s) => s.id)));
+const STAGE_TOTAL = STAGE_IDS.size;
+/** 前三章一共幾關 */
+const STAGE_CH3 = REGIONS.slice(0, 3).reduce((n, r) => n + r.stages.length, 0);
+
+const clearedCount = (s: TitleFields): number => s.cleared.filter((id) => STAGE_IDS.has(id)).length;
+const bondLevels = (s: TitleFields): number[] =>
+  s.owned.map((id) => bondLevel(s.bond.points[id] ?? 0));
+
+export const TITLES: readonly TitleDef[] = [
+  { id: 'win-10', name: '初出茅廬', hint: '打贏 10 場', goal: 10, progress: (s) => s.quests.wins },
+  {
+    id: 'win-100',
+    name: '百戰老將',
+    hint: '打贏 100 場',
+    goal: 100,
+    progress: (s) => s.quests.wins,
+  },
+  {
+    id: 'win-500',
+    name: '常勝將軍',
+    hint: '打贏 500 場',
+    goal: 500,
+    progress: (s) => s.quests.wins,
+  },
+  { id: 'stage-3', name: '開疆闢土', hint: '通關前三章', goal: STAGE_CH3, progress: clearedCount },
+  {
+    id: 'stage-all',
+    name: '一統天下',
+    hint: '十章全部通關',
+    goal: STAGE_TOTAL,
+    progress: clearedCount,
+  },
+  {
+    id: 'partner-20',
+    name: '慧眼伯樂',
+    hint: '夥伴 20 隻',
+    goal: 20,
+    progress: (s) => s.owned.length,
+  },
+  {
+    id: 'partner-50',
+    name: '萬獸之友',
+    hint: '夥伴 50 隻',
+    goal: 50,
+    progress: (s) => s.owned.length,
+  },
+  {
+    id: 'tower-30',
+    name: '登高望遠',
+    hint: '登天塔爬到第 30 層',
+    goal: 30,
+    progress: (s) => s.tower.best,
+  },
+  {
+    id: 'tower-100',
+    name: '摘星手',
+    hint: '登天塔爬到第 100 層',
+    goal: 100,
+    progress: (s) => s.tower.best,
+  },
+  {
+    id: 'bond-50',
+    name: '摸摸大師',
+    hint: '好感度合計 50 級',
+    goal: 50,
+    progress: (s) => bondLevels(s).reduce((n, lv) => n + lv, 0),
+  },
+  {
+    id: 'bond-max',
+    name: '知心好友',
+    hint: '一位夥伴好感度滿級',
+    goal: 1,
+    progress: (s) => bondLevels(s).filter((lv) => lv >= BOND_MAX_LEVEL).length,
+  },
+  {
+    id: 'whisper-30',
+    name: '順風耳',
+    hint: '聽過 30 句悄悄話',
+    goal: 30,
+    progress: (s) => whisperTotal(s).heard,
+  },
+  {
+    id: 'gear-30',
+    name: '收藏家',
+    hint: '收集 30 種裝備',
+    goal: 30,
+    progress: (s) => codexPageCount(s, 'gear').owned,
+  },
+  {
+    id: 'signin-14',
+    name: '全勤寶寶',
+    hint: '累計簽到 14 天',
+    goal: 14,
+    progress: (s) => s.signin.count,
+  },
+  {
+    id: 'rats-10',
+    name: '捕鼠高手',
+    hint: '趕走老鼠幫 10 波',
+    goal: 10,
+    progress: (s) => s.rats.total,
+  },
+];
+
+export function findTitle(id: string): TitleDef | undefined {
+  return TITLES.find((t) => t.id === id);
+}
+
+/** 這個稱號拿到了沒 */
+export function titleUnlocked(state: TitleFields, id: string): boolean {
+  const t = findTitle(id);
+  return !!t && t.progress(state) >= t.goal;
+}
+
+/** 稱號清單上的一格 */
+export interface TitleView {
+  id: string;
+  name: string;
+  hint: string;
+  unlocked: boolean;
+  /** 現在掛著的是不是這個 */
+  chosen: boolean;
+  /** 進度，最多到 goal */
+  progress: number;
+  goal: number;
+}
+
+type ShownFields = TitleFields & Pick<GameState, 'profile' | 'lord'>;
+
+/** 現在掛著的自選稱號 id；沒挑、認不得或其實還沒拿到都回傳空字串 */
+export function chosenTitleId(state: ShownFields): string {
+  const id = state.profile.title;
+  return id && titleUnlocked(state, id) ? id : '';
+}
+
+/** 畫面上顯示的稱號：自己挑的，沒有就照城主等級 */
+export function shownTitle(state: ShownFields): string {
+  const t = findTitle(chosenTitleId(state));
+  return t ? t.name : lordTitle(state.lord.level);
+}
+
+/** 稱號清單：第一格固定是「照城主等級」（id 是空字串），後面照 TITLES 的順序 */
+export function titleViews(state: ShownFields): TitleView[] {
+  const chosen = chosenTitleId(state);
+  return [
+    {
+      id: '',
+      name: lordTitle(state.lord.level),
+      hint: '跟著城主等級換',
+      unlocked: true,
+      chosen: chosen === '',
+      progress: 1,
+      goal: 1,
+    },
+    ...TITLES.map((t) => {
+      const p = Math.max(0, Math.floor(t.progress(state)));
+      return {
+        id: t.id,
+        name: t.name,
+        hint: t.hint,
+        unlocked: p >= t.goal,
+        chosen: chosen === t.id,
+        progress: Math.min(p, t.goal),
+        goal: t.goal,
+      };
+    }),
+  ];
+}
+
+/** 拿到幾個稱號（不含照城主等級那一格） */
+export function titleCount(state: TitleFields): { owned: number; total: number } {
+  return {
+    owned: TITLES.filter((t) => t.progress(state) >= t.goal).length,
+    total: TITLES.length,
+  };
+}
+
+/** 換稱號；空字串是照城主等級。還沒拿到或和現在一樣就回傳同一個 state */
+export function setProfileTitle<S extends ShownFields>(state: S, id: string): S {
+  if (id !== '' && !titleUnlocked(state, id)) return state;
+  if (id === state.profile.title) return state;
+  return { ...state, profile: { ...state.profile, title: id } };
+}

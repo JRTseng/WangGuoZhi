@@ -3,7 +3,7 @@ import { COLORS } from '../config';
 import { DOGS, FACTION_NAMES, findDog } from '../data/dogs';
 import { playerFaction } from '../logic/faction';
 import type { Rect } from '../logic/layout';
-import { lordExpNeeded, lordTitle } from '../logic/lord';
+import { lordExpNeeded } from '../logic/lord';
 import {
   DEFAULT_PROFILE_NAME,
   PROFILE_NAME_MAX,
@@ -11,13 +11,15 @@ import {
   profileStats,
   setProfileName,
 } from '../logic/profile';
+import { setProfileTitle, shownTitle, titleCount, titleViews } from '../logic/titles';
 import { getState, setState } from '../state/store';
 import { Button } from './components/Button';
 import { closeTextPrompt, isTextPromptOpen, openTextPrompt } from './components/TextPrompt';
 import { playSfx } from './components/audio';
 import { drawDogHead } from './components/dogArt';
 import { headLook } from './components/headLook';
-import { addText, drawHeader, patchDebug, resetDebug, viewOf } from './ui';
+import { addText, drawHeader, openModal, patchDebug, resetDebug, viewOf } from './ui';
+import { makeTapArea } from './components/hitArea';
 
 const BAR = 56;
 const GOLD = 0xd99a1c;
@@ -31,6 +33,8 @@ const COLS = 4;
  */
 export class ProfileScene extends Phaser.Scene {
   private body!: Phaser.GameObjects.Container;
+  /** 選稱號的視窗（T059）；沒開是 null */
+  private picker: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super('ProfileScene');
@@ -50,6 +54,7 @@ export class ProfileScene extends Phaser.Scene {
       BAR,
     );
     this.body = this.add.container(0, 0);
+    this.picker = null;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => closeTextPrompt());
     this.render();
     patchDebug({ backButton: back });
@@ -106,7 +111,7 @@ export class ProfileScene extends Phaser.Scene {
         this,
         cx,
         y,
-        `Lv.${lord.level}「${lordTitle(lord.level)}」・${FACTION_NAMES[playerFaction(st)]}`,
+        `Lv.${lord.level}「${shownTitle(st)}」・${FACTION_NAMES[playerFaction(st)]}`,
         15,
         '#8a4a12',
         true,
@@ -133,13 +138,13 @@ export class ProfileScene extends Phaser.Scene {
       ).setOrigin(0.5, 0),
     );
 
-    const renameBtn: Rect = {
-      x: card.x + 28,
-      y: card.y + card.height - 44 - 26,
-      width: card.width - 56,
-      height: 44,
-    };
-    put(new Button(this, renameBtn, '改名字', () => this.rename(), 18));
+    // 名片下面兩顆並排：改名字、換稱號（T059）
+    const btnW = (card.width - 32 - 8) / 2;
+    const btnY = card.y + card.height - 44 - 26;
+    const renameBtn: Rect = { x: card.x + 16, y: btnY, width: btnW, height: 44 };
+    const titleBtn: Rect = { x: card.x + 16 + btnW + 8, y: btnY, width: btnW, height: 44 };
+    put(new Button(this, renameBtn, '改名字', () => this.rename(), 17));
+    put(new Button(this, titleBtn, '換稱號', () => this.openPicker(), 17));
     put(
       addText(
         this,
@@ -184,15 +189,126 @@ export class ProfileScene extends Phaser.Scene {
         name,
         named: st.profile.name !== '',
         rename: renameBtn,
+        title: shownTitle(st),
+        titleButton: titleBtn,
+        titles: null,
         card,
         stats: stats.map((s, i) => ({ ...s, rect: tiles[i] })),
       },
     });
   }
 
+  /** 選稱號的視窗：第一格照城主等級，後面十五個稱號；拿到的點一下就掛上，沒拿到的寫條件與進度 */
+  private openPicker(): void {
+    if (isTextPromptOpen()) return;
+    this.closePicker(false);
+    const st = getState();
+    const views = titleViews(st);
+    const count = titleCount(st);
+    const { layer, box } = openModal(this, { width: 812, height: 366 }, () => this.closePicker());
+    this.picker = layer;
+    const g = this.add.graphics();
+    layer.add(g);
+    layer.add(addText(this, box.x + 18, box.y + 12, '換稱號', 22, COLORS.ink, true));
+    layer.add(
+      addText(
+        this,
+        box.x + 100,
+        box.y + 18,
+        `已拿到 ${count.owned}／${count.total} 個・稱號只是掛著好看，不影響攻防`,
+        13,
+        COLORS.inkSoft,
+      ),
+    );
+    const close: Rect = { x: box.x + box.width - 44 - 8, y: box.y + 4, width: 44, height: 44 };
+    const closeBtn = this.add.container(close.x, close.y);
+    closeBtn.add(addText(this, 22, 22, '✕', 22, COLORS.inkSoft, true).setOrigin(0.5));
+    makeTapArea(closeBtn, 44, 44);
+    closeBtn.on('pointerup', () => this.closePicker());
+    layer.add(closeBtn);
+
+    const pad = 14;
+    const gap = 6;
+    const top = box.y + 52;
+    const tw = (box.width - pad * 2 - gap * (COLS - 1)) / COLS;
+    const rows = Math.ceil(views.length / COLS);
+    const th = (box.y + box.height - pad - top - gap * (rows - 1)) / rows;
+    const cells: Rect[] = [];
+    views.forEach((v, i) => {
+      const x = box.x + pad + (i % COLS) * (tw + gap);
+      const y = top + Math.floor(i / COLS) * (th + gap);
+      cells.push({ x, y, width: tw, height: th });
+      g.fillStyle(v.chosen ? 0xfff1c9 : v.unlocked ? COLORS.card : 0xe9e2d6, 1);
+      g.lineStyle(v.chosen ? 3 : 2, v.chosen ? GOLD : COLORS.cardBorder, 1);
+      g.fillRoundedRect(x, y, tw, th, 10);
+      g.strokeRoundedRect(x, y, tw, th, 10);
+      const cell = this.add.container(x, y);
+      cell.add(
+        addText(
+          this,
+          tw / 2,
+          8,
+          v.unlocked ? v.name : `🔒 ${v.name}`,
+          17,
+          v.unlocked ? COLORS.ink : COLORS.inkSoft,
+          true,
+        ).setOrigin(0.5, 0),
+      );
+      const hint = addText(this, tw / 2, 32, v.hint, 12, COLORS.inkSoft).setOrigin(0.5, 0);
+      if (hint.width > tw - 10) hint.setScale((tw - 10) / hint.width);
+      cell.add(hint);
+      cell.add(
+        addText(
+          this,
+          tw / 2,
+          th - 6,
+          v.chosen ? '掛著中' : v.unlocked ? '點一下掛上' : `${v.progress}／${v.goal}`,
+          12,
+          v.chosen ? '#8a4a12' : COLORS.inkSoft,
+          v.chosen,
+        ).setOrigin(0.5, 1),
+      );
+      // 一格緊貼一格，可點範圍不往外補
+      makeTapArea(cell, tw, th, 0);
+      cell.on('pointerup', () => {
+        if (!v.unlocked) return;
+        const next = setProfileTitle(getState(), v.id);
+        if (next !== getState()) setState(next);
+        this.closePicker();
+      });
+      layer.add(cell);
+    });
+    patchDebug({
+      profile: {
+        ...window.__WGZ__!.profile!,
+        titles: {
+          close,
+          owned: count.owned,
+          total: count.total,
+          cells: views.map((v, i) => ({
+            id: v.id,
+            name: v.name,
+            unlocked: v.unlocked,
+            chosen: v.chosen,
+            progress: v.progress,
+            goal: v.goal,
+            rect: cells[i],
+          })),
+        },
+      },
+    });
+  }
+
+  /** 關掉選稱號的視窗；redraw 時把名片重畫一次（稱號可能換了） */
+  private closePicker(redraw = true): void {
+    this.picker?.destroy(true);
+    this.picker = null;
+    if (redraw) this.render();
+  }
+
   /** 開打字視窗取名字；清空或按「恢復預設」回到預設名字 */
   private rename(): void {
-    if (isTextPromptOpen()) return;
+    if (isTextPromptOpen() || this.picker) return;
     playSfx('tap');
     openTextPrompt({
       title: '城主的名字',
