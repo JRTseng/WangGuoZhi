@@ -53,7 +53,7 @@ import { RESOURCE_LABELS, type Resources } from '../data/resources';
 import { STORIES } from '../data/stories';
 import { clearAutoSummary, setAuto } from '../logic/auto';
 import { lordExpNeeded } from '../logic/lord';
-import { shownTitle } from '../logic/titles';
+import { announceTitles, freshTitleIds, shownTitle, titleToastText } from '../logic/titles';
 import { formatAmount, formatCountdown } from '../logic/format';
 import { tapRect, type Rect } from '../logic/layout';
 import { gearOf } from '../logic/equipment';
@@ -141,6 +141,8 @@ export class LobbyScene extends Phaser.Scene {
   private mailShortcut!: RoundShortcut;
   /** 陣營徽章上的紅點：積分戰有獎勵可以領 */
   private factionDot: Phaser.GameObjects.Arc | null = null;
+  /** 帳號卡頭像上的紅點（T060）：有還沒看過的新稱號 */
+  private titleDot: Phaser.GameObjects.Arc | null = null;
   private expeditionCard!: LobbyCard;
   private toast: Phaser.GameObjects.Text | null = null;
   private nameplate!: Phaser.GameObjects.Text;
@@ -262,7 +264,26 @@ export class LobbyScene extends Phaser.Scene {
     ) {
       setState(markSigninShown(getState(), now, timeOptions()));
       this.scene.start('SigninScene');
+      return;
     }
+
+    this.announceNewTitles();
+  }
+
+  /** 拿到新稱號（T060）：回主頁時跳一句通知、帳號卡頭像亮紅點；每個稱號只通知一次 */
+  private announceNewTitles(): void {
+    const r = announceTitles(getState());
+    if (r.names.length > 0) setState(r.state);
+    const text = titleToastText(r.names);
+    const fresh = freshTitleIds(getState()).length;
+    this.titleDot?.setVisible(fresh > 0);
+    if (window.__WGZ__?.lobby) {
+      window.__WGZ__.lobby.titleFresh = fresh;
+      window.__WGZ__.lobby.titleToast = text;
+    }
+    if (!text) return;
+    playSfx('levelup');
+    this.showToast(text, 3600);
   }
 
   // ---- 畫面 ----
@@ -872,6 +893,12 @@ export class LobbyScene extends Phaser.Scene {
       // 設定小齒輪
       addText(this, r.width - 8, r.height - 10, '⚙', 15, LOBBY.goldText).setOrigin(1, 1),
     ]);
+    // 有還沒看過的新稱號：頭像右上角亮紅點（T060）
+    this.titleDot = this.add
+      .circle(cx + R * 0.72, cy - R * 0.72, 7, 0xe0452c)
+      .setStrokeStyle(2, 0xffffff)
+      .setVisible(freshTitleIds(st).length > 0);
+    c.add(this.titleDot);
     makeTapArea(c, r.width, r.height);
     c.on('pointerup', () => this.openSettings());
   }
