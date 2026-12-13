@@ -7,7 +7,8 @@ import { lordTitle } from './lord';
 /**
  * 自選稱號（T059）：玩到一定程度會拿到稱號，在城主名片上挑一個掛著，
  * 主頁帳號卡、設定面板、名片都顯示它。沒挑（或挑的那個不算數）就照城主等級的稱號。
- * 全部是純函式；拿到了沒從現有存檔算，存檔只多一個 `profile.title`（稱號 id）。
+ * 全部是純函式；拿到了沒從現有存檔算，存檔只多一個 `profile.title`（稱號 id），
+ * 以及通知用的 `profile.known`／`profile.fresh`（T060）。
  * 稱號只是顯示用，不影響攻防。條件數字都是暫定。
  */
 export interface TitleDef {
@@ -162,6 +163,8 @@ export interface TitleView {
   /** 進度，最多到 goal */
   progress: number;
   goal: number;
+  /** 剛拿到、玩家還沒打開清單看過（T060），畫面上標「新」 */
+  fresh: boolean;
 }
 
 type ShownFields = TitleFields & Pick<GameState, 'profile' | 'lord'>;
@@ -181,6 +184,7 @@ export function shownTitle(state: ShownFields): string {
 /** 稱號清單：第一格固定是「照城主等級」（id 是空字串），後面照 TITLES 的順序 */
 export function titleViews(state: ShownFields): TitleView[] {
   const chosen = chosenTitleId(state);
+  const fresh = new Set(freshTitleIds(state));
   return [
     {
       id: '',
@@ -190,6 +194,7 @@ export function titleViews(state: ShownFields): TitleView[] {
       chosen: chosen === '',
       progress: 1,
       goal: 1,
+      fresh: false,
     },
     ...TITLES.map((t) => {
       const p = Math.max(0, Math.floor(t.progress(state)));
@@ -201,6 +206,7 @@ export function titleViews(state: ShownFields): TitleView[] {
         chosen: chosen === t.id,
         progress: Math.min(p, t.goal),
         goal: t.goal,
+        fresh: fresh.has(t.id),
       };
     }),
   ];
@@ -219,4 +225,57 @@ export function setProfileTitle<S extends ShownFields>(state: S, id: string): S 
   if (id !== '' && !titleUnlocked(state, id)) return state;
   if (id === state.profile.title) return state;
   return { ...state, profile: { ...state.profile, title: id } };
+}
+
+// ---- 拿到新稱號的通知（T060） ----
+
+type NoticeFields = TitleFields & Pick<GameState, 'profile'>;
+
+/** 剛拿到、還沒打開「換稱號」看過的稱號 id，照 TITLES 的順序；有的話名片入口亮紅點 */
+export function freshTitleIds(state: NoticeFields): string[] {
+  const fresh = new Set(state.profile.fresh);
+  return TITLES.filter((t) => fresh.has(t.id) && t.progress(state) >= t.goal).map((t) => t.id);
+}
+
+/**
+ * 回主頁時呼叫：找出拿到了但還沒通知過的稱號，記成「通知過」與「還沒看過」。
+ * names 是這次要跳通知的稱號名字；沒有新的就回傳同一個 state、names 是空的。
+ */
+export function announceTitles<S extends NoticeFields>(state: S): { state: S; names: string[] } {
+  const known = new Set(state.profile.known);
+  const got = TITLES.filter((t) => !known.has(t.id) && t.progress(state) >= t.goal);
+  if (got.length === 0) return { state, names: [] };
+  const ids = got.map((t) => t.id);
+  return {
+    state: {
+      ...state,
+      profile: {
+        ...state.profile,
+        known: [...state.profile.known, ...ids],
+        fresh: [...new Set([...state.profile.fresh, ...ids])],
+      },
+    },
+    names: got.map((t) => t.name),
+  };
+}
+
+/** 打開「換稱號」看過了：紅點與「新」的記號收掉。本來就沒有就回傳同一個 state */
+export function markTitlesSeen<S extends NoticeFields>(state: S): S {
+  if (state.profile.fresh.length === 0) return state;
+  return { ...state, profile: { ...state.profile, fresh: [] } };
+}
+
+/** 一次最多列幾個名字，再多就寫「等 N 個」 */
+const TOAST_NAMES = 3;
+
+/** 主頁跳的那句話；names 是空的回傳空字串 */
+export function titleToastText(names: readonly string[]): string {
+  if (names.length === 0) return '';
+  const list = names
+    .slice(0, TOAST_NAMES)
+    .map((n) => `「${n}」`)
+    .join('');
+  const head =
+    names.length > TOAST_NAMES ? `拿到新稱號${list}等 ${names.length} 個` : `拿到新稱號${list}`;
+  return `${head}\n到城主名片「換稱號」掛上`;
 }

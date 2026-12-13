@@ -16,9 +16,13 @@ export interface ProfileState {
   name: string;
   /** 自己選的稱號 id（T059，清單見 src/logic/titles.ts）；空字串是照城主等級的稱號 */
   title: string;
+  /** 已經通知過玩家的稱號 id（T060）；拿到了但不在這裡的，下次回主頁會跳通知 */
+  known: string[];
+  /** 通知過但玩家還沒打開「換稱號」看過的稱號 id（T060）；有的話名片入口亮紅點 */
+  fresh: string[];
 }
 
-export const EMPTY_PROFILE: ProfileState = { name: '', title: '' };
+export const EMPTY_PROFILE: ProfileState = { name: '', title: '', known: [], fresh: [] };
 
 /** 名字最多幾個字 */
 export const PROFILE_NAME_MAX = 8;
@@ -54,11 +58,19 @@ export function setProfileName<S extends HasProfile>(state: S, raw: string): S {
   return { ...state, profile: { ...state.profile, name } };
 }
 
+const TITLE_ID = /^[a-z0-9-]{1,24}$/;
+/** 稱號 id 的清單：只留長得像 id 的字串、去掉重複，最多 64 個 */
+function idList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = raw.filter((x): x is string => typeof x === 'string' && TITLE_ID.test(x));
+  return [...new Set(ids)].slice(0, 64);
+}
+
 export function sanitizeProfile(raw: unknown): ProfileState {
   const v = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   // 稱號只存 id；這裡只擋怪東西，id 認不認得、拿到了沒由 shownTitle 判斷
-  const title = typeof v.title === 'string' && /^[a-z0-9-]{1,24}$/.test(v.title) ? v.title : '';
-  return { name: cleanName(v.name), title };
+  const title = typeof v.title === 'string' && TITLE_ID.test(v.title) ? v.title : '';
+  return { name: cleanName(v.name), title, known: idList(v.known), fresh: idList(v.fresh) };
 }
 
 export type ProfileStatId =

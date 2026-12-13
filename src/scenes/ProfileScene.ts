@@ -11,7 +11,14 @@ import {
   profileStats,
   setProfileName,
 } from '../logic/profile';
-import { setProfileTitle, shownTitle, titleCount, titleViews } from '../logic/titles';
+import {
+  freshTitleIds,
+  markTitlesSeen,
+  setProfileTitle,
+  shownTitle,
+  titleCount,
+  titleViews,
+} from '../logic/titles';
 import { getState, setState } from '../state/store';
 import { Button } from './components/Button';
 import { closeTextPrompt, isTextPromptOpen, openTextPrompt } from './components/TextPrompt';
@@ -23,6 +30,7 @@ import { makeTapArea } from './components/hitArea';
 
 const BAR = 56;
 const GOLD = 0xd99a1c;
+const RED = 0xe0452c;
 /** 一列幾格戰績 */
 const COLS = 4;
 
@@ -145,6 +153,15 @@ export class ProfileScene extends Phaser.Scene {
     const titleBtn: Rect = { x: card.x + 16 + btnW + 8, y: btnY, width: btnW, height: 44 };
     put(new Button(this, renameBtn, '改名字', () => this.rename(), 17));
     put(new Button(this, titleBtn, '換稱號', () => this.openPicker(), 17));
+    // 有還沒看過的新稱號：按鈕右上角亮紅點（T060），打開清單看過就收掉
+    const titleDot = freshTitleIds(st).length > 0;
+    if (titleDot) {
+      put(
+        this.add
+          .circle(titleBtn.x + titleBtn.width - 3, titleBtn.y + 3, 7, RED)
+          .setStrokeStyle(2, 0xffffff),
+      );
+    }
     put(
       addText(
         this,
@@ -191,6 +208,7 @@ export class ProfileScene extends Phaser.Scene {
         rename: renameBtn,
         title: shownTitle(st),
         titleButton: titleBtn,
+        titleDot,
         titles: null,
         card,
         stats: stats.map((s, i) => ({ ...s, rect: tiles[i] })),
@@ -203,8 +221,11 @@ export class ProfileScene extends Phaser.Scene {
     if (isTextPromptOpen()) return;
     this.closePicker(false);
     const st = getState();
+    // 先照「還沒看過」的樣子畫（剛拿到的標「新」），再記成看過了
     const views = titleViews(st);
     const count = titleCount(st);
+    const seen = markTitlesSeen(st);
+    if (seen !== st) setState(seen);
     const { layer, box } = openModal(this, { width: 812, height: 366 }, () => this.closePicker());
     this.picker = layer;
     const g = this.add.graphics();
@@ -254,6 +275,14 @@ export class ProfileScene extends Phaser.Scene {
           true,
         ).setOrigin(0.5, 0),
       );
+      if (v.fresh) {
+        // 剛拿到的：右上角一顆紅色的「新」
+        const tag = this.add.graphics();
+        tag.fillStyle(RED, 1);
+        tag.fillRoundedRect(tw - 30, 4, 26, 18, 9);
+        cell.add(tag);
+        cell.add(addText(this, tw - 17, 13, '新', 12, '#ffffff', true).setOrigin(0.5));
+      }
       const hint = addText(this, tw / 2, 32, v.hint, 12, COLORS.inkSoft).setOrigin(0.5, 0);
       if (hint.width > tw - 10) hint.setScale((tw - 10) / hint.width);
       cell.add(hint);
@@ -292,6 +321,7 @@ export class ProfileScene extends Phaser.Scene {
             chosen: v.chosen,
             progress: v.progress,
             goal: v.goal,
+            fresh: v.fresh,
             rect: cells[i],
           })),
         },

@@ -67,6 +67,10 @@ interface WgzDebugState {
     mailReady?: number;
     /** 城主等級、經驗與稱號 */
     lord?: { level: number; exp: number; title: string };
+    /** 剛拿到、還沒看過的稱號有幾個（T060）；大於 0 時帳號卡頭像亮紅點 */
+    titleFresh?: number;
+    /** 這次進主頁跳的新稱號通知（T060）；沒有是空字串 */
+    titleToast?: string;
     /** 主頁角色的好感度（T042）：等級、累積點數、今天還能不能摸、剛剛說的話、可以摸的範圍 */
     bond?: {
       level: number;
@@ -291,6 +295,8 @@ interface WgzDebugState {
     /** 現在顯示的稱號（T059） */
     title: string;
     titleButton: WgzRect;
+    /** 「換稱號」按鈕上有沒有紅點（T060：有還沒看過的新稱號） */
+    titleDot: boolean;
     /** 選稱號的視窗；沒開是 null */
     titles: {
       close: WgzRect;
@@ -303,6 +309,8 @@ interface WgzDebugState {
         chosen: boolean;
         progress: number;
         goal: number;
+        /** 剛拿到、標著「新」（T060） */
+        fresh: boolean;
         rect: WgzRect;
       }[];
     } | null;
@@ -764,6 +772,8 @@ interface WgzDebugState {
     message: string;
     /** 「重新開始」已按過一次，等第二次確認 */
     resetArmed: boolean;
+    /** 「城主名片」按鈕上有沒有紅點（T060：有還沒看過的新稱號） */
+    profileDot: boolean;
   };
 
   /** 組隊畫面 */

@@ -12,7 +12,11 @@ import {
   findTitle,
   setProfileTitle,
   shownTitle,
+  announceTitles,
+  freshTitleIds,
+  markTitlesSeen,
   titleCount,
+  titleToastText,
   titleUnlocked,
   titleViews,
 } from './titles';
@@ -115,15 +119,15 @@ describe('換稱號', () => {
     expect(shownTitle(back)).toBe('小城主');
     // 名字不受影響
     expect(
-      setProfileTitle({ ...s, profile: { name: '阿明', title: '' } }, 'win-10').profile,
-    ).toEqual({
+      setProfileTitle({ ...s, profile: { ...s.profile, name: '阿明' } }, 'win-10').profile,
+    ).toMatchObject({
       name: '阿明',
       title: 'win-10',
     });
   });
 
   it('存檔裡掛著其實沒拿到的稱號：照城主等級顯示', () => {
-    const s = { ...fresh(), profile: { name: '', title: 'win-500' } };
+    const s = { ...fresh(), profile: { ...fresh().profile, title: 'win-500' } };
     expect(chosenTitleId(s)).toBe('');
     expect(shownTitle(s)).toBe('小城主');
     expect(titleViews(s)[0].chosen).toBe(true);
@@ -163,14 +167,91 @@ describe('換稱號', () => {
 describe('稱號的存檔', () => {
   it('存了讀回來還在', () => {
     const s = setProfileTitle(withWins(10), 'win-10');
-    expect(deserialize(serialize(s, 0), 0).state.profile).toEqual({ name: '', title: 'win-10' });
+    expect(deserialize(serialize(s, 0), 0).state.profile).toMatchObject({
+      name: '',
+      title: 'win-10',
+    });
   });
 
   it('怪東西當成沒挑；舊存檔沒有 title 也讀得進來', () => {
-    expect(sanitizeProfile({ name: '阿明' })).toEqual({ name: '阿明', title: '' });
-    expect(sanitizeProfile({ name: '阿明', title: 7 })).toEqual({ name: '阿明', title: '' });
-    expect(sanitizeProfile({ title: '<b>壞</b>' })).toEqual({ name: '', title: '' });
-    expect(sanitizeProfile({ title: 'win-10' })).toEqual({ name: '', title: 'win-10' });
+    expect(sanitizeProfile({ name: '阿明' })).toMatchObject({ name: '阿明', title: '' });
+    expect(sanitizeProfile({ name: '阿明', title: 7 })).toMatchObject({ name: '阿明', title: '' });
+    expect(sanitizeProfile({ title: '<b>壞</b>' })).toMatchObject({ name: '', title: '' });
+    expect(sanitizeProfile({ title: 'win-10' })).toMatchObject({ name: '', title: 'win-10' });
     expect(findTitle('win-10')?.name).toBe('初出茅廬');
+  });
+});
+
+describe('拿到新稱號的通知（T060）', () => {
+  it('新存檔沒有東西要通知，回傳同一個 state', () => {
+    const s = fresh();
+    const r = announceTitles(s);
+    expect(r.names).toEqual([]);
+    expect(r.state).toBe(s);
+    expect(freshTitleIds(s)).toEqual([]);
+    expect(markTitlesSeen(s)).toBe(s);
+  });
+
+  it('拿到了還沒通知過的：通知一次，記成還沒看過；再呼叫就沒有了', () => {
+    const r = announceTitles(withWins(120));
+    expect(r.names).toEqual(['初出茅廬', '百戰老將']);
+    expect(r.state.profile.known).toEqual(['win-10', 'win-100']);
+    expect(freshTitleIds(r.state)).toEqual(['win-10', 'win-100']);
+    const again = announceTitles(r.state);
+    expect(again.names).toEqual([]);
+    expect(again.state).toBe(r.state);
+  });
+
+  it('看過以後紅點收掉，之後再拿到新的只通知新的', () => {
+    const seen = markTitlesSeen(announceTitles(withWins(120)).state);
+    expect(freshTitleIds(seen)).toEqual([]);
+    expect(seen.profile.known).toEqual(['win-10', 'win-100']);
+    const more = announceTitles({ ...seen, quests: { ...seen.quests, wins: 500 } });
+    expect(more.names).toEqual(['常勝將軍']);
+    expect(freshTitleIds(more.state)).toEqual(['win-500']);
+  });
+
+  it('清單上剛拿到的標「新」，看過就不標', () => {
+    const r = announceTitles(withWins(10)).state;
+    const views = titleViews(r);
+    expect(views.filter((v) => v.fresh).map((v) => v.id)).toEqual(['win-10']);
+    expect(titleViews(markTitlesSeen(r)).some((v) => v.fresh)).toBe(false);
+  });
+
+  it('存檔裡寫著還沒看過、其實沒拿到或認不得的不算', () => {
+    const s = fresh();
+    const odd = { ...s, profile: { ...s.profile, fresh: ['win-500', 'nope'] } };
+    expect(freshTitleIds(odd)).toEqual([]);
+  });
+
+  it('通知的那句話：三個以內全列，再多寫等 N 個', () => {
+    expect(titleToastText([])).toBe('');
+    expect(titleToastText(['百戰老將'])).toBe('拿到新稱號「百戰老將」\n到城主名片「換稱號」掛上');
+    expect(titleToastText(['甲', '乙', '丙'])).toContain('拿到新稱號「甲」「乙」「丙」\n');
+    expect(titleToastText(['甲', '乙', '丙', '丁', '戊'])).toContain(
+      '拿到新稱號「甲」「乙」「丙」等 5 個',
+    );
+  });
+
+  it('存檔：known／fresh 存得回來，舊存檔沒有就是空的，怪東西濾掉', () => {
+    const r = announceTitles(withWins(10)).state;
+    expect(deserialize(serialize(r, 0), 0).state.profile).toEqual({
+      name: '',
+      title: '',
+      known: ['win-10'],
+      fresh: ['win-10'],
+    });
+    expect(sanitizeProfile({ name: '阿明', title: 'win-10' })).toEqual({
+      name: '阿明',
+      title: 'win-10',
+      known: [],
+      fresh: [],
+    });
+    expect(sanitizeProfile({ known: ['win-10', 'win-10', 5, 'BAD ID'], fresh: 'x' })).toMatchObject(
+      {
+        known: ['win-10'],
+        fresh: [],
+      },
+    );
   });
 });

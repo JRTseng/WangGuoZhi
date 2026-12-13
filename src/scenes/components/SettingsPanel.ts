@@ -11,8 +11,8 @@ import { installMode, promptInstall } from './install';
 import { closeSaveTransfer, openSaveTransfer } from './SaveTransfer';
 import { INSTALL_CANCEL_TEXT, INSTALL_DONE_TEXT, IOS_INSTALL_HINT } from '../../logic/pwa';
 import { lordExpNeeded } from '../../logic/lord';
-import { shownTitle } from '../../logic/titles';
 import { profileName } from '../../logic/profile';
+import { freshTitleIds, shownTitle } from '../../logic/titles';
 import { nextVolume, volumeText } from '../../logic/volume';
 import { playSfx } from './audio';
 
@@ -54,6 +54,7 @@ export class SettingsPanel {
   /** 「重新開始」按過一次、等第二次確認 */
   private resetArmed = false;
   private readonly rects: Partial<Record<Key, Rect>> = {};
+  private profileDot = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -112,6 +113,15 @@ export class SettingsPanel {
         this.scene.scene.start('ProfileScene');
       },
     );
+    // 有還沒看過的新稱號：按鈕右上角亮紅點（T060）
+    this.profileDot = freshTitleIds(getState()).length > 0;
+    if (this.profileDot) {
+      layer.add(
+        this.scene.add
+          .circle(box.x + box.width - pad - 3, box.y + 13, 7, 0xe0452c)
+          .setStrokeStyle(2, 0xffffff),
+      );
+    }
 
     // 欄位：直式一欄，橫式兩欄
     const colW = landscape ? (box.width - pad * 3) / 2 : box.width - pad * 2;
@@ -309,6 +319,7 @@ export class SettingsPanel {
         input: inputRect,
         message: this.message,
         resetArmed: this.resetArmed,
+        profileDot: this.profileDot,
       },
     });
   }

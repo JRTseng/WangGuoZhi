@@ -62,7 +62,7 @@ test('城主名片：改名字馬上換、重開還在，清空回到預設名�
   await expect(prompt).toHaveCount(0);
   await expect.poll(async () => (await wgz(page)).profile!.name).toBe('阿明城主');
   expect((await wgz(page)).profile!.named).toBe(true);
-  expect((await saved(page)).profile).toEqual({ name: '阿明城主', title: '' });
+  expect((await saved(page)).profile).toMatchObject({ name: '阿明城主', title: '' });
 
   // 取消不會改
   await tap(page, (await wgz(page)).profile!.rename);
@@ -82,7 +82,7 @@ test('城主名片：改名字馬上換、重開還在，清空回到預設名�
   await prompt.locator('button[data-act="reset"]').click();
   await expect.poll(async () => (await wgz(page)).profile!.named).toBe(false);
   expect((await wgz(page)).profile!.name).toBe('無名城主');
-  expect((await saved(page)).profile).toEqual({ name: '', title: '' });
+  expect((await saved(page)).profile).toMatchObject({ name: '', title: '' });
 });
 
 test('城主名片：戰績跟著存檔的進度', async ({ page }) => {
@@ -171,7 +171,7 @@ test('自選稱號：拿到的點一下掛上，名片、主頁帳號卡都換�
   await tap(page, cell('win-100').rect);
   await expect.poll(async () => (await wgz(page)).profile!.title).toBe('百戰老將');
   expect((await wgz(page)).profile!.titles).toBeNull();
-  expect((await saved(page)).profile).toEqual({ name: '阿明城主', title: 'win-100' });
+  expect((await saved(page)).profile).toMatchObject({ name: '阿明城主', title: 'win-100' });
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/title-card.png` });
 
@@ -202,4 +202,64 @@ test('自選稱號：拿到的點一下掛上，名片、主頁帳號卡都換�
   await tap(page, (await wgz(page)).profile!.titles!.cells[0].rect);
   await expect.poll(async () => (await wgz(page)).profile!.title).toBe('太守');
   expect((await saved(page)).profile.title).toBe('');
+});
+
+test('新稱號通知：回主頁跳通知、一路亮紅點，打開換稱號看過就收掉，不會再跳', async ({ page }) => {
+  await openLobby(page, '?fast=1');
+  // 新存檔沒有東西要通知
+  expect((await wgz(page)).lobby).toMatchObject({ titleFresh: 0, titleToast: '' });
+  const s = await saved(page);
+  await patchSave(page, { quests: { ...s.quests, wins: 120 } });
+
+  // 主頁：跳通知、帳號卡頭像亮紅點
+  const lobby = (await wgz(page)).lobby!;
+  expect(lobby.titleFresh).toBe(2);
+  expect(lobby.titleToast).toBe('拿到新稱號「初出茅廬」「百戰老將」\n到城主名片「換稱號」掛上');
+  expect((await saved(page)).profile).toMatchObject({
+    known: ['win-10', 'win-100'],
+    fresh: ['win-10', 'win-100'],
+  });
+  await page.screenshot({ path: `${SHOTS}/notice-lobby.png` });
+
+  // 設定面板的「城主名片」按鈕亮紅點
+  await tap(page, lobby.buttons.account);
+  await page.waitForFunction(() => !!window.__WGZ__?.settings?.rects.profile);
+  expect((await wgz(page)).settings!.profileDot).toBe(true);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/notice-settings.png` });
+  await tap(page, (await wgz(page)).settings!.rects.profile);
+  await waitScene(page, 'ProfileScene');
+
+  // 名片的「換稱號」亮紅點；打開清單，剛拿到的兩格標「新」
+  expect((await wgz(page)).profile!.titleDot).toBe(true);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/notice-card.png` });
+  await tap(page, (await wgz(page)).profile!.titleButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.titles);
+  const t = (await wgz(page)).profile!.titles!;
+  expect(t.cells.filter((c) => c.fresh).map((c) => c.id)).toEqual(['win-10', 'win-100']);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/notice-picker.png` });
+  expect((await saved(page)).profile.fresh).toEqual([]);
+
+  // 關掉：紅點收掉，再打開也不標「新」
+  await tap(page, t.close);
+  await expect.poll(async () => (await wgz(page)).profile!.titles).toBeNull();
+  expect((await wgz(page)).profile!.titleDot).toBe(false);
+  await tap(page, (await wgz(page)).profile!.titleButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.titles);
+  expect((await wgz(page)).profile!.titles!.cells.some((c) => c.fresh)).toBe(false);
+  await tap(page, (await wgz(page)).profile!.titles!.close);
+  await expect.poll(async () => (await wgz(page)).profile!.titles).toBeNull();
+
+  // 回主頁、重新整理都不會再跳
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby).toMatchObject({ titleFresh: 0, titleToast: '' });
+  await page.reload();
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby).toMatchObject({ titleFresh: 0, titleToast: '' });
+  await tap(page, (await wgz(page)).lobby!.buttons.account);
+  await page.waitForFunction(() => !!window.__WGZ__?.settings?.rects.profile);
+  expect((await wgz(page)).settings!.profileDot).toBe(false);
 });
