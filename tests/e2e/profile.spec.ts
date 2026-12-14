@@ -214,10 +214,17 @@ test('新稱號通知：回主頁跳通知、一路亮紅點，打開換稱號�
   // 主頁：跳通知、帳號卡頭像亮紅點
   const lobby = (await wgz(page)).lobby!;
   expect(lobby.titleFresh).toBe(2);
-  expect(lobby.titleToast).toBe('拿到新稱號「初出茅廬」「百戰老將」\n到城主名片「換稱號」掛上');
-  expect((await saved(page)).profile).toMatchObject({
+  // 稱號賀禮（T061）：骨頭幣跟著通知一起入袋
+  expect(lobby.titleToast).toBe(
+    '拿到新稱號「初出茅廬」「百戰老將」，骨頭幣 +70\n到城主名片「換稱號」掛上',
+  );
+  expect(lobby.titleGift).toBe(70);
+  const after = await saved(page);
+  expect(after.resources.bones).toBe(s.resources.bones + 70);
+  expect(after.profile).toMatchObject({
     known: ['win-10', 'win-100'],
     fresh: ['win-10', 'win-100'],
+    paid: ['win-10', 'win-100'],
   });
   await page.screenshot({ path: `${SHOTS}/notice-lobby.png` });
 
@@ -238,6 +245,7 @@ test('新稱號通知：回主頁跳通知、一路亮紅點，打開換稱號�
   await page.waitForFunction(() => !!window.__WGZ__?.profile?.titles);
   const t = (await wgz(page)).profile!.titles!;
   expect(t.cells.filter((c) => c.fresh).map((c) => c.id)).toEqual(['win-10', 'win-100']);
+  expect(t.cells.find((c) => c.id === 'win-500')!.bones).toBe(120);
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}/notice-picker.png` });
   expect((await saved(page)).profile.fresh).toEqual([]);
@@ -262,4 +270,26 @@ test('新稱號通知：回主頁跳通知、一路亮紅點，打開換稱號�
   await tap(page, (await wgz(page)).lobby!.buttons.account);
   await page.waitForFunction(() => !!window.__WGZ__?.settings?.rects.profile);
   expect((await wgz(page)).settings!.profileDot).toBe(false);
+});
+
+test('稱號賀禮與帳號卡：以前通知過的稱號補發骨頭幣一次，帳號卡寫城主名字', async ({ page }) => {
+  await openLobby(page, '?fast=1');
+  expect((await wgz(page)).lobby!.lord!.name).toBe('無名城主');
+  const s = await saved(page);
+  // T061 之前的存檔：稱號通知過了，但還沒發過賀禮
+  await patchSave(page, {
+    quests: { ...s.quests, wins: 120 },
+    profile: { name: '阿明城主', title: 'win-100', known: ['win-10', 'win-100'], fresh: [] },
+  });
+  const lobby = (await wgz(page)).lobby!;
+  expect(lobby.lord).toMatchObject({ name: '阿明城主', title: '百戰老將' });
+  expect(lobby.titleToast).toBe('補發稱號賀禮，骨頭幣 +70');
+  expect(lobby.titleFresh).toBe(0);
+  expect((await saved(page)).resources.bones).toBe(s.resources.bones + 70);
+  await page.screenshot({ path: `${SHOTS}/gift-lobby.png` });
+  // 重新整理不會再發
+  await page.reload();
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby).toMatchObject({ titleToast: '', titleGift: 0 });
+  expect((await saved(page)).resources.bones).toBe(s.resources.bones + 70);
 });

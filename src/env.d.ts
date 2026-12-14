@@ -66,11 +66,13 @@ interface WgzDebugState {
     /** 信箱有幾封信還沒看或附件還沒領（T040）；大於 0 時「信箱」亮紅點 */
     mailReady?: number;
     /** 城主等級、經驗與稱號 */
-    lord?: { level: number; exp: number; title: string };
+    lord?: { level: number; exp: number; title: string; name?: string };
     /** 剛拿到、還沒看過的稱號有幾個（T060）；大於 0 時帳號卡頭像亮紅點 */
     titleFresh?: number;
     /** 這次進主頁跳的新稱號通知（T060）；沒有是空字串 */
     titleToast?: string;
+    /** 這次進主頁入袋的稱號賀禮骨頭幣（T061）；沒有是 0 */
+    titleGift?: number;
     /** 主頁角色的好感度（T042）：等級、累積點數、今天還能不能摸、剛剛說的話、可以摸的範圍 */
     bond?: {
       level: number;
@@ -311,6 +313,8 @@ interface WgzDebugState {
         goal: number;
         /** 剛拿到、標著「新」（T060） */
         fresh: boolean;
+        /** 拿到時送的骨頭幣（T061） */
+        bones: number;
         rect: WgzRect;
       }[];
     } | null;

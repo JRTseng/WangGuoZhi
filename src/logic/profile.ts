@@ -20,9 +20,11 @@ export interface ProfileState {
   known: string[];
   /** 通知過但玩家還沒打開「換稱號」看過的稱號 id（T060）；有的話名片入口亮紅點 */
   fresh: string[];
+  /** 已經發過賀禮（骨頭幣）的稱號 id（T061）；拿到了但不在這裡的，下次回主頁會補發 */
+  paid: string[];
 }
 
-export const EMPTY_PROFILE: ProfileState = { name: '', title: '', known: [], fresh: [] };
+export const EMPTY_PROFILE: ProfileState = { name: '', title: '', known: [], fresh: [], paid: [] };
 
 /** 名字最多幾個字 */
 export const PROFILE_NAME_MAX = 8;
@@ -70,7 +72,13 @@ export function sanitizeProfile(raw: unknown): ProfileState {
   const v = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
   // 稱號只存 id；這裡只擋怪東西，id 認不認得、拿到了沒由 shownTitle 判斷
   const title = typeof v.title === 'string' && TITLE_ID.test(v.title) ? v.title : '';
-  return { name: cleanName(v.name), title, known: idList(v.known), fresh: idList(v.fresh) };
+  return {
+    name: cleanName(v.name),
+    title,
+    known: idList(v.known),
+    fresh: idList(v.fresh),
+    paid: idList(v.paid),
+  };
 }
 
 export type ProfileStatId =

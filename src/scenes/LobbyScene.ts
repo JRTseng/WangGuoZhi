@@ -53,6 +53,7 @@ import { RESOURCE_LABELS, type Resources } from '../data/resources';
 import { STORIES } from '../data/stories';
 import { clearAutoSummary, setAuto } from '../logic/auto';
 import { lordExpNeeded } from '../logic/lord';
+import { profileName } from '../logic/profile';
 import { announceTitles, freshTitleIds, shownTitle, titleToastText } from '../logic/titles';
 import { formatAmount, formatCountdown } from '../logic/format';
 import { tapRect, type Rect } from '../logic/layout';
@@ -222,7 +223,7 @@ export class LobbyScene extends Phaser.Scene {
         weatherOn: getState().settings.weather,
         weatherChip: this.weatherChipRect,
         umbrella: umbrellaFor(this.scenery?.weather ?? 'clear'),
-        lord: { ...getState().lord, title: shownTitle(getState()) },
+        lord: { ...getState().lord, title: shownTitle(getState()), name: profileName(getState()) },
         bond: this.bondDebug(),
         buttons: buttons as NonNullable<WgzDebugState['lobby']>['buttons'],
       },
@@ -273,13 +274,15 @@ export class LobbyScene extends Phaser.Scene {
   /** 拿到新稱號（T060）：回主頁時跳一句通知、帳號卡頭像亮紅點；每個稱號只通知一次 */
   private announceNewTitles(): void {
     const r = announceTitles(getState());
-    if (r.names.length > 0) setState(r.state);
-    const text = titleToastText(r.names);
+    if (r.state !== getState()) setState(r.state);
+    // 稱號賀禮（T061）：骨頭幣已經入袋，寫在同一句通知裡
+    const text = titleToastText(r.names, r.bones);
     const fresh = freshTitleIds(getState()).length;
     this.titleDot?.setVisible(fresh > 0);
     if (window.__WGZ__?.lobby) {
       window.__WGZ__.lobby.titleFresh = fresh;
       window.__WGZ__.lobby.titleToast = text;
+      window.__WGZ__.lobby.titleGift = r.bones;
     }
     if (!text) return;
     playSfx('levelup');
@@ -876,20 +879,39 @@ export class LobbyScene extends Phaser.Scene {
     g.lineStyle(1.5, 0x8a5a1a, 1);
     g.strokeCircle(cx, cy, R + 2);
     const tx = cx + R + 10;
-    // 城主等級、稱號與經驗條
-    const lv = addText(this, tx, 9, `Lv.${st.lord.level}`, 17, LOBBY.goldText, true);
+    // 城主名字（T061）、稱號、總戰力，最下面一條細的經驗條；等級改成頭像下面的小牌子
+    const textW = r.width - tx - 8;
+    const name = addText(this, tx, 9, profileName(st), 15, LOBBY.goldText, true);
+    if (name.width > textW) name.setScale(textW / name.width);
     const need = lordExpNeeded(st.lord.level);
     const barW = Math.max(40, r.width - tx - 30);
+    const barY = r.height - 14;
     g.fillStyle(0x000000, 0.35);
-    g.fillRoundedRect(tx, 31, barW, 5, 2.5);
+    g.fillRoundedRect(tx, barY, barW, 4, 2);
     g.fillStyle(LOBBY.gold, 1);
     const fill = need === 0 ? barW : Math.max(0, Math.min(1, st.lord.exp / need)) * barW;
-    if (fill >= 2) g.fillRoundedRect(tx, 31, fill, 5, 2.5);
+    if (fill >= 2) g.fillRoundedRect(tx, barY, fill, 4, 2);
+    // 等級小牌子：壓在頭像下緣
+    const lv = addText(
+      this,
+      cx,
+      r.height - 9,
+      `Lv.${st.lord.level}`,
+      12,
+      '#fff6e8',
+      true,
+    ).setOrigin(0.5);
+    const lvW = lv.width + 12;
+    g.fillStyle(0x8a5a1a, 1);
+    g.fillRoundedRect(cx - lvW / 2, r.height - 17, lvW, 16, 8);
+    g.lineStyle(1.5, LOBBY.gold, 1);
+    g.strokeRoundedRect(cx - lvW / 2, r.height - 17, lvW, 16, 8);
     c.add([
       g,
+      name,
       lv,
-      addText(this, tx + lv.width + 8, 11, shownTitle(st), 15, LOBBY.text, true),
-      addText(this, tx, 39, `總戰力 ${formatAmount(teamPower(st, st.team))}`, 14, LOBBY.text, true),
+      addText(this, tx, 27, shownTitle(st), 13, LOBBY.text, true),
+      addText(this, tx, 42, `總戰力 ${formatAmount(teamPower(st, st.team))}`, 13, LOBBY.text, true),
       // 設定小齒輪
       addText(this, r.width - 8, r.height - 10, '⚙', 15, LOBBY.goldText).setOrigin(1, 1),
     ]);
