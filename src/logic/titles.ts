@@ -10,6 +10,7 @@ import { lordTitle } from './lord';
  * 全部是純函式；拿到了沒從現有存檔算，存檔只多一個 `profile.title`（稱號 id），
  * 以及通知用的 `profile.known`／`profile.fresh`（T060）。
  * 稱號只是顯示用，不影響攻防。條件數字都是暫定。
+ * 稱號賀禮（T061）：每個稱號拿到時送一次骨頭幣（`bones`），發過的記在 `profile.paid`。
  */
 export interface TitleDef {
   id: string;
@@ -21,6 +22,8 @@ export interface TitleDef {
   goal: number;
   /** 現在的進度（可以超過 goal） */
   progress: (state: TitleFields) => number;
+  /** 拿到時送的骨頭幣（T061 稱號賀禮，暫定） */
+  bones: number;
 }
 
 type TitleFields = Pick<
@@ -47,13 +50,21 @@ const bondLevels = (s: TitleFields): number[] =>
   s.owned.map((id) => bondLevel(s.bond.points[id] ?? 0));
 
 export const TITLES: readonly TitleDef[] = [
-  { id: 'win-10', name: '初出茅廬', hint: '打贏 10 場', goal: 10, progress: (s) => s.quests.wins },
+  {
+    id: 'win-10',
+    name: '初出茅廬',
+    hint: '打贏 10 場',
+    goal: 10,
+    progress: (s) => s.quests.wins,
+    bones: 20,
+  },
   {
     id: 'win-100',
     name: '百戰老將',
     hint: '打贏 100 場',
     goal: 100,
     progress: (s) => s.quests.wins,
+    bones: 50,
   },
   {
     id: 'win-500',
@@ -61,14 +72,23 @@ export const TITLES: readonly TitleDef[] = [
     hint: '打贏 500 場',
     goal: 500,
     progress: (s) => s.quests.wins,
+    bones: 120,
   },
-  { id: 'stage-3', name: '開疆闢土', hint: '通關前三章', goal: STAGE_CH3, progress: clearedCount },
+  {
+    id: 'stage-3',
+    name: '開疆闢土',
+    hint: '通關前三章',
+    goal: STAGE_CH3,
+    progress: clearedCount,
+    bones: 30,
+  },
   {
     id: 'stage-all',
     name: '一統天下',
     hint: '十章全部通關',
     goal: STAGE_TOTAL,
     progress: clearedCount,
+    bones: 150,
   },
   {
     id: 'partner-20',
@@ -76,6 +96,7 @@ export const TITLES: readonly TitleDef[] = [
     hint: '夥伴 20 隻',
     goal: 20,
     progress: (s) => s.owned.length,
+    bones: 30,
   },
   {
     id: 'partner-50',
@@ -83,6 +104,7 @@ export const TITLES: readonly TitleDef[] = [
     hint: '夥伴 50 隻',
     goal: 50,
     progress: (s) => s.owned.length,
+    bones: 80,
   },
   {
     id: 'tower-30',
@@ -90,6 +112,7 @@ export const TITLES: readonly TitleDef[] = [
     hint: '登天塔爬到第 30 層',
     goal: 30,
     progress: (s) => s.tower.best,
+    bones: 40,
   },
   {
     id: 'tower-100',
@@ -97,6 +120,7 @@ export const TITLES: readonly TitleDef[] = [
     hint: '登天塔爬到第 100 層',
     goal: 100,
     progress: (s) => s.tower.best,
+    bones: 150,
   },
   {
     id: 'bond-50',
@@ -104,6 +128,7 @@ export const TITLES: readonly TitleDef[] = [
     hint: '好感度合計 50 級',
     goal: 50,
     progress: (s) => bondLevels(s).reduce((n, lv) => n + lv, 0),
+    bones: 40,
   },
   {
     id: 'bond-max',
@@ -111,6 +136,7 @@ export const TITLES: readonly TitleDef[] = [
     hint: '一位夥伴好感度滿級',
     goal: 1,
     progress: (s) => bondLevels(s).filter((lv) => lv >= BOND_MAX_LEVEL).length,
+    bones: 60,
   },
   {
     id: 'whisper-30',
@@ -118,6 +144,7 @@ export const TITLES: readonly TitleDef[] = [
     hint: '聽過 30 句悄悄話',
     goal: 30,
     progress: (s) => whisperTotal(s).heard,
+    bones: 40,
   },
   {
     id: 'gear-30',
@@ -125,6 +152,7 @@ export const TITLES: readonly TitleDef[] = [
     hint: '收集 30 種裝備',
     goal: 30,
     progress: (s) => codexPageCount(s, 'gear').owned,
+    bones: 40,
   },
   {
     id: 'signin-14',
@@ -132,6 +160,7 @@ export const TITLES: readonly TitleDef[] = [
     hint: '累計簽到 14 天',
     goal: 14,
     progress: (s) => s.signin.count,
+    bones: 40,
   },
   {
     id: 'rats-10',
@@ -139,6 +168,7 @@ export const TITLES: readonly TitleDef[] = [
     hint: '趕走老鼠幫 10 波',
     goal: 10,
     progress: (s) => s.rats.total,
+    bones: 30,
   },
 ];
 
@@ -165,6 +195,8 @@ export interface TitleView {
   goal: number;
   /** 剛拿到、玩家還沒打開清單看過（T060），畫面上標「新」 */
   fresh: boolean;
+  /** 拿到時送的骨頭幣（T061）；「照城主等級」那一格是 0 */
+  bones: number;
 }
 
 type ShownFields = TitleFields & Pick<GameState, 'profile' | 'lord'>;
@@ -195,6 +227,7 @@ export function titleViews(state: ShownFields): TitleView[] {
       progress: 1,
       goal: 1,
       fresh: false,
+      bones: 0,
     },
     ...TITLES.map((t) => {
       const p = Math.max(0, Math.floor(t.progress(state)));
@@ -207,6 +240,7 @@ export function titleViews(state: ShownFields): TitleView[] {
         progress: Math.min(p, t.goal),
         goal: t.goal,
         fresh: fresh.has(t.id),
+        bones: t.bones,
       };
     }),
   ];
@@ -230,6 +264,7 @@ export function setProfileTitle<S extends ShownFields>(state: S, id: string): S 
 // ---- 拿到新稱號的通知（T060） ----
 
 type NoticeFields = TitleFields & Pick<GameState, 'profile'>;
+type AnnounceFields = NoticeFields & Pick<GameState, 'resources'>;
 
 /** 剛拿到、還沒打開「換稱號」看過的稱號 id，照 TITLES 的順序；有的話名片入口亮紅點 */
 export function freshTitleIds(state: NoticeFields): string[] {
@@ -238,24 +273,35 @@ export function freshTitleIds(state: NoticeFields): string[] {
 }
 
 /**
- * 回主頁時呼叫：找出拿到了但還沒通知過的稱號，記成「通知過」與「還沒看過」。
- * names 是這次要跳通知的稱號名字；沒有新的就回傳同一個 state、names 是空的。
+ * 回主頁時呼叫：找出拿到了但還沒通知過的稱號，記成「通知過」與「還沒看過」；
+ * 拿到了但還沒發過賀禮的（T061），骨頭幣直接入袋、記成「發過」。
+ * 兩件事分開記：T061 之前就通知過的稱號，這裡會補發賀禮但不再通知一次。
+ * names 是這次要跳通知的稱號名字、bones 是這次入袋的骨頭幣；都沒有就回傳同一個 state。
  */
-export function announceTitles<S extends NoticeFields>(state: S): { state: S; names: string[] } {
+export function announceTitles<S extends AnnounceFields>(
+  state: S,
+): { state: S; names: string[]; bones: number } {
   const known = new Set(state.profile.known);
-  const got = TITLES.filter((t) => !known.has(t.id) && t.progress(state) >= t.goal);
-  if (got.length === 0) return { state, names: [] };
+  const paid = new Set(state.profile.paid);
+  const have = TITLES.filter((t) => t.progress(state) >= t.goal);
+  const got = have.filter((t) => !known.has(t.id));
+  const pay = have.filter((t) => !paid.has(t.id));
+  if (got.length === 0 && pay.length === 0) return { state, names: [], bones: 0 };
   const ids = got.map((t) => t.id);
+  const bones = pay.reduce((n, t) => n + t.bones, 0);
   return {
     state: {
       ...state,
+      resources: { ...state.resources, bones: state.resources.bones + bones },
       profile: {
         ...state.profile,
         known: [...state.profile.known, ...ids],
         fresh: [...new Set([...state.profile.fresh, ...ids])],
+        paid: [...state.profile.paid, ...pay.map((t) => t.id)],
       },
     },
     names: got.map((t) => t.name),
+    bones,
   };
 }
 
@@ -268,14 +314,18 @@ export function markTitlesSeen<S extends NoticeFields>(state: S): S {
 /** 一次最多列幾個名字，再多就寫「等 N 個」 */
 const TOAST_NAMES = 3;
 
-/** 主頁跳的那句話；names 是空的回傳空字串 */
-export function titleToastText(names: readonly string[]): string {
-  if (names.length === 0) return '';
+/**
+ * 主頁跳的那句話；bones 是這次入袋的賀禮（T061）。
+ * 沒有新稱號但有賀禮（補發以前拿到的）就只寫補發；兩個都沒有回傳空字串。
+ */
+export function titleToastText(names: readonly string[], bones = 0): string {
+  const gift = bones > 0 ? `骨頭幣 +${bones}` : '';
+  if (names.length === 0) return gift ? `補發稱號賀禮，${gift}` : '';
   const list = names
     .slice(0, TOAST_NAMES)
     .map((n) => `「${n}」`)
     .join('');
   const head =
     names.length > TOAST_NAMES ? `拿到新稱號${list}等 ${names.length} 個` : `拿到新稱號${list}`;
-  return `${head}\n到城主名片「換稱號」掛上`;
+  return `${head}${gift ? `，${gift}` : ''}\n到城主名片「換稱號」掛上`;
 }

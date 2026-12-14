@@ -37,8 +37,14 @@ describe('城主名字', () => {
   it('不是字串當成沒取', () => {
     expect(cleanName(undefined)).toBe('');
     expect(cleanName(123)).toBe('');
-    expect(sanitizeProfile(null)).toEqual({ name: '', title: '', known: [], fresh: [] });
-    expect(sanitizeProfile({ name: 5 })).toEqual({ name: '', title: '', known: [], fresh: [] });
+    expect(sanitizeProfile(null)).toEqual({ name: '', title: '', known: [], fresh: [], paid: [] });
+    expect(sanitizeProfile({ name: 5 })).toEqual({
+      name: '',
+      title: '',
+      known: [],
+      fresh: [],
+      paid: [],
+    });
     expect(sanitizeProfile({ name: '  大耳的主人  ' })).toMatchObject({
       name: '大耳的主人',
       title: '',
@@ -69,12 +75,13 @@ describe('城主名字', () => {
       title: '',
       known: [],
       fresh: [],
+      paid: [],
     });
     const file = JSON.parse(serialize(named, 0));
     delete file.state.profile;
     const old = deserialize(JSON.stringify(file), 0);
     expect(old.status).toBe('ok');
-    expect(old.state.profile).toEqual({ name: '', title: '', known: [], fresh: [] });
+    expect(old.state.profile).toEqual({ name: '', title: '', known: [], fresh: [], paid: [] });
   });
 });
 

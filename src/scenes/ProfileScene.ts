@@ -286,17 +286,22 @@ export class ProfileScene extends Phaser.Scene {
       const hint = addText(this, tw / 2, 32, v.hint, 12, COLORS.inkSoft).setOrigin(0.5, 0);
       if (hint.width > tw - 10) hint.setScale((tw - 10) / hint.width);
       cell.add(hint);
-      cell.add(
-        addText(
-          this,
-          tw / 2,
-          th - 6,
-          v.chosen ? '掛著中' : v.unlocked ? '點一下掛上' : `${v.progress}／${v.goal}`,
-          12,
-          v.chosen ? '#8a4a12' : COLORS.inkSoft,
-          v.chosen,
-        ).setOrigin(0.5, 1),
-      );
+      // 還沒拿到的：進度後面寫拿到時送多少骨頭幣（T061 稱號賀禮）
+      const foot = addText(
+        this,
+        tw / 2,
+        th - 6,
+        v.chosen
+          ? '掛著中'
+          : v.unlocked
+            ? '點一下掛上'
+            : `${v.progress}／${v.goal}${v.bones > 0 ? `・骨頭幣 ${v.bones}` : ''}`,
+        12,
+        v.chosen ? '#8a4a12' : COLORS.inkSoft,
+        v.chosen,
+      ).setOrigin(0.5, 1);
+      if (foot.width > tw - 8) foot.setScale((tw - 8) / foot.width);
+      cell.add(foot);
       // 一格緊貼一格，可點範圍不往外補
       makeTapArea(cell, tw, th, 0);
       cell.on('pointerup', () => {
@@ -322,6 +327,7 @@ export class ProfileScene extends Phaser.Scene {
             progress: v.progress,
             goal: v.goal,
             fresh: v.fresh,
+            bones: v.bones,
             rect: cells[i],
           })),
         },

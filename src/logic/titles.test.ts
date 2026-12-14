@@ -233,6 +233,41 @@ describe('拿到新稱號的通知（T060）', () => {
     );
   });
 
+  it('稱號賀禮（T061）：每個稱號都有骨頭幣，拿到時入袋一次', () => {
+    for (const t of TITLES) expect(t.bones).toBeGreaterThan(0);
+    const s = withWins(120);
+    const r = announceTitles(s);
+    expect(r.bones).toBe(70);
+    expect(r.state.resources.bones).toBe(s.resources.bones + 70);
+    expect(r.state.profile.paid).toEqual(['win-10', 'win-100']);
+    const again = announceTitles(r.state);
+    expect(again.bones).toBe(0);
+    expect(again.state).toBe(r.state);
+    expect(
+      titleViews(s)
+        .map((v) => v.bones)
+        .slice(0, 3),
+    ).toEqual([0, 20, 50]);
+  });
+
+  it('稱號賀禮：以前就通知過的稱號補發賀禮，但不再通知一次', () => {
+    const s = withWins(120);
+    const old = { ...s, profile: { ...s.profile, known: ['win-10', 'win-100'] } };
+    const r = announceTitles(old);
+    expect(r.names).toEqual([]);
+    expect(r.bones).toBe(70);
+    expect(r.state.profile.fresh).toEqual([]);
+    expect(r.state.profile.paid).toEqual(['win-10', 'win-100']);
+    expect(titleToastText(r.names, r.bones)).toBe('補發稱號賀禮，骨頭幣 +70');
+    expect(titleToastText(['百戰老將'], 50)).toBe(
+      '拿到新稱號「百戰老將」，骨頭幣 +50\n到城主名片「換稱號」掛上',
+    );
+  });
+
+  it('存檔：paid 存得回來，怪東西濾掉', () => {
+    expect(sanitizeProfile({ paid: ['win-10', 'win-10', 7, 'BAD ID'] }).paid).toEqual(['win-10']);
+  });
+
   it('存檔：known／fresh 存得回來，舊存檔沒有就是空的，怪東西濾掉', () => {
     const r = announceTitles(withWins(10)).state;
     expect(deserialize(serialize(r, 0), 0).state.profile).toEqual({
@@ -240,12 +275,14 @@ describe('拿到新稱號的通知（T060）', () => {
       title: '',
       known: ['win-10'],
       fresh: ['win-10'],
+      paid: ['win-10'],
     });
     expect(sanitizeProfile({ name: '阿明', title: 'win-10' })).toEqual({
       name: '阿明',
       title: 'win-10',
       known: [],
       fresh: [],
+      paid: [],
     });
     expect(sanitizeProfile({ known: ['win-10', 'win-10', 5, 'BAD ID'], fresh: 'x' })).toMatchObject(
       {
