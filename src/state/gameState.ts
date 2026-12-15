@@ -478,6 +478,6 @@ export function createInitialState(now: number = Date.now()): GameState {
     bond: { points: {}, day: '', petted: [], gifted: {}, faves: [], heard: {} },
     guide: { claimed: [] },
     today: { claimed: '' },
-    profile: { name: '', title: '', known: [], fresh: [], paid: [] },
+    profile: { name: '', title: '', known: [], fresh: [], paid: [], frame: '' },
   };
 }

@@ -3,6 +3,13 @@ import { COLORS } from '../config';
 import { DOGS, FACTION_NAMES, findDog } from '../data/dogs';
 import { playerFaction } from '../logic/faction';
 import type { Rect } from '../logic/layout';
+import {
+  type FrameView,
+  frameCount,
+  frameViews,
+  setProfileFrame,
+  shownFrame,
+} from '../logic/frames';
 import { lordExpNeeded } from '../logic/lord';
 import {
   DEFAULT_PROFILE_NAME,
@@ -23,6 +30,7 @@ import { getState, setState } from '../state/store';
 import { Button } from './components/Button';
 import { closeTextPrompt, isTextPromptOpen, openTextPrompt } from './components/TextPrompt';
 import { playSfx } from './components/audio';
+import { drawAvatarFrame } from './components/avatarFrame';
 import { drawDogHead } from './components/dogArt';
 import { headLook } from './components/headLook';
 import { addText, drawHeader, openModal, patchDebug, resetDebug, viewOf } from './ui';
@@ -41,7 +49,7 @@ const COLS = 4;
  */
 export class ProfileScene extends Phaser.Scene {
   private body!: Phaser.GameObjects.Container;
-  /** 選稱號的視窗（T059）；沒開是 null */
+  /** 選稱號（T059）或選頭像框（T062）的視窗；沒開是 null */
   private picker: Phaser.GameObjects.Container | null = null;
 
   constructor() {
@@ -91,8 +99,9 @@ export class ProfileScene extends Phaser.Scene {
     g.fillRoundedRect(card.x, card.y, card.width, card.height, 16);
     g.strokeRoundedRect(card.x, card.y, card.width, card.height, 16);
     const cx = card.x + card.width / 2;
-    const R = 46;
-    const cy = card.y + 16 + R;
+    // 頭像往下讓一點，頭像框頭頂的裝飾（王冠、旗子）才不會頂出名片
+    const R = 42;
+    const cy = card.y + 30 + R;
     g.fillStyle(0xfff1c9, 1);
     g.fillCircle(cx, cy, R);
     const dog = findDog(st.lobbyDogId) ?? DOGS[0];
@@ -101,12 +110,23 @@ export class ProfileScene extends Phaser.Scene {
       breed: dog.breed,
       photo: dog.id,
     });
-    g.lineStyle(4, GOLD, 1);
-    g.strokeCircle(cx, cy, R);
-    g.lineStyle(1.5, 0x8a5a1a, 1);
-    g.strokeCircle(cx, cy, R + 2);
+    const frame = shownFrame(st);
+    drawAvatarFrame(g, cx, cy, R, frame);
+    // 點頭像換頭像框（T062）；右下角一顆小牌子提醒可以點
+    const frameBtn: Rect = { x: cx - R, y: cy - R, width: R * 2, height: R * 2 };
+    const tagW = 40;
+    g.fillStyle(0x8a5a1a, 1);
+    g.fillRoundedRect(cx + R - tagW + 12, cy + R - 14, tagW, 18, 9);
+    g.lineStyle(1.5, GOLD, 1);
+    g.strokeRoundedRect(cx + R - tagW + 12, cy + R - 14, tagW, 18, 9);
+    put(
+      addText(this, cx + R - tagW / 2 + 12, cy + R - 5, '換框', 12, '#fff6e8', true).setOrigin(0.5),
+    );
+    const avatar = put(this.add.container(frameBtn.x, frameBtn.y));
+    makeTapArea(avatar, frameBtn.width, frameBtn.height);
+    avatar.on('pointerup', () => this.openFramePicker());
 
-    let y = cy + R + 10;
+    let y = cy + R + 12;
     const name = profileName(st);
     const nameText = put(addText(this, cx, y, name, 22, COLORS.ink, true).setOrigin(0.5, 0));
     // 八個全形字加表情符號可能比名片寬：縮到放得下
@@ -210,6 +230,10 @@ export class ProfileScene extends Phaser.Scene {
         titleButton: titleBtn,
         titleDot,
         titles: null,
+        frame: frame.id,
+        frameName: frame.name,
+        frameButton: frameBtn,
+        frames: null,
         card,
         stats: stats.map((s, i) => ({ ...s, rect: tiles[i] })),
       },
@@ -328,6 +352,127 @@ export class ProfileScene extends Phaser.Scene {
             goal: v.goal,
             fresh: v.fresh,
             bones: v.bones,
+            rect: cells[i],
+          })),
+        },
+      },
+    });
+  }
+
+  /** 選頭像框的視窗（T062）：第一格預設金邊，後面七個；每格畫出框的樣子，拿到的點一下就換上 */
+  private openFramePicker(): void {
+    if (isTextPromptOpen() || this.picker) return;
+    playSfx('tap');
+    const st = getState();
+    const views = frameViews(st);
+    const count = frameCount(st);
+    const { layer, box } = openModal(this, { width: 812, height: 366 }, () => this.closePicker());
+    this.picker = layer;
+    const g = this.add.graphics();
+    layer.add(g);
+    layer.add(addText(this, box.x + 18, box.y + 12, '換頭像框', 22, COLORS.ink, true));
+    layer.add(
+      addText(
+        this,
+        box.x + 122,
+        box.y + 18,
+        `已拿到 ${count.owned}／${count.total} 個・頭像框只是好看，不影響攻防`,
+        13,
+        COLORS.inkSoft,
+      ),
+    );
+    const close: Rect = { x: box.x + box.width - 44 - 8, y: box.y + 4, width: 44, height: 44 };
+    const closeBtn = this.add.container(close.x, close.y);
+    closeBtn.add(addText(this, 22, 22, '✕', 22, COLORS.inkSoft, true).setOrigin(0.5));
+    makeTapArea(closeBtn, 44, 44);
+    closeBtn.on('pointerup', () => this.closePicker());
+    layer.add(closeBtn);
+
+    const dog = findDog(st.lobbyDogId) ?? DOGS[0];
+    const look = { ...headLook(st, dog.id), breed: dog.breed, photo: dog.id };
+    const pad = 14;
+    const gap = 6;
+    const top = box.y + 52;
+    const tw = (box.width - pad * 2 - gap * (COLS - 1)) / COLS;
+    const rows = Math.ceil(views.length / COLS);
+    const th = (box.y + box.height - pad - top - gap * (rows - 1)) / rows;
+    const cells: Rect[] = [];
+    views.forEach((v: FrameView, i) => {
+      const x = box.x + pad + (i % COLS) * (tw + gap);
+      const y = top + Math.floor(i / COLS) * (th + gap);
+      cells.push({ x, y, width: tw, height: th });
+      g.fillStyle(v.chosen ? 0xfff1c9 : v.unlocked ? COLORS.card : 0xe9e2d6, 1);
+      g.lineStyle(v.chosen ? 3 : 2, v.chosen ? GOLD : COLORS.cardBorder, 1);
+      g.fillRoundedRect(x, y, tw, th, 10);
+      g.strokeRoundedRect(x, y, tw, th, 10);
+      // 左邊畫出戴上這個框的頭像，右邊三行字
+      const r = Math.min(34, th * 0.27);
+      const ax = x + 16 + r * 1.3;
+      const ay = y + th / 2 + r * 0.12;
+      const art = this.add.graphics();
+      art.fillStyle(0xfff1c9, 1);
+      art.fillCircle(ax, ay, r);
+      drawDogHead(art, ax, ay + r * 0.1, r * 0.62, dog.color, dog.accent, look);
+      drawAvatarFrame(art, ax, ay, r, v.frame);
+      if (!v.unlocked) art.setAlpha(0.45);
+      layer.add(art);
+      const cell = this.add.container(x, y);
+      const tx = 16 + r * 2.6 + 12;
+      const textW = tw - tx - 6;
+      const fit = (t: Phaser.GameObjects.Text): Phaser.GameObjects.Text => {
+        if (t.width > textW) t.setScale(textW / t.width);
+        return t;
+      };
+      cell.add(
+        fit(
+          addText(
+            this,
+            tx,
+            th / 2 - 24,
+            v.unlocked ? v.name : `🔒 ${v.name}`,
+            17,
+            v.unlocked ? COLORS.ink : COLORS.inkSoft,
+            true,
+          ).setOrigin(0, 0.5),
+        ),
+      );
+      cell.add(fit(addText(this, tx, th / 2, v.hint, 12, COLORS.inkSoft).setOrigin(0, 0.5)));
+      cell.add(
+        fit(
+          addText(
+            this,
+            tx,
+            th / 2 + 22,
+            v.chosen ? '使用中' : v.unlocked ? '點一下換上' : `${v.progress}／${v.goal}`,
+            12,
+            v.chosen ? '#8a4a12' : COLORS.inkSoft,
+            v.chosen,
+          ).setOrigin(0, 0.5),
+        ),
+      );
+      makeTapArea(cell, tw, th, 0);
+      cell.on('pointerup', () => {
+        if (!v.unlocked) return;
+        const next = setProfileFrame(getState(), v.id);
+        if (next !== getState()) setState(next);
+        this.closePicker();
+      });
+      layer.add(cell);
+    });
+    patchDebug({
+      profile: {
+        ...window.__WGZ__!.profile!,
+        frames: {
+          close,
+          owned: count.owned,
+          total: count.total,
+          cells: views.map((v, i) => ({
+            id: v.id,
+            name: v.name,
+            unlocked: v.unlocked,
+            chosen: v.chosen,
+            progress: v.progress,
+            goal: v.goal,
             rect: cells[i],
           })),
         },

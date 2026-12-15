@@ -66,7 +66,7 @@ interface WgzDebugState {
     /** 信箱有幾封信還沒看或附件還沒領（T040）；大於 0 時「信箱」亮紅點 */
     mailReady?: number;
     /** 城主等級、經驗與稱號 */
-    lord?: { level: number; exp: number; title: string; name?: string };
+    lord?: { level: number; exp: number; title: string; name?: string; frame?: string };
     /** 剛拿到、還沒看過的稱號有幾個（T060）；大於 0 時帳號卡頭像亮紅點 */
     titleFresh?: number;
     /** 這次進主頁跳的新稱號通知（T060）；沒有是空字串 */
@@ -315,6 +315,26 @@ interface WgzDebugState {
         fresh: boolean;
         /** 拿到時送的骨頭幣（T061） */
         bones: number;
+        rect: WgzRect;
+      }[];
+    } | null;
+    /** 現在用的頭像框 id（T062；空字串是預設金邊）與名字 */
+    frame: string;
+    frameName: string;
+    /** 名片上的頭像：點了開選頭像框的視窗 */
+    frameButton: WgzRect;
+    /** 選頭像框的視窗；沒開是 null */
+    frames: {
+      close: WgzRect;
+      owned: number;
+      total: number;
+      cells: {
+        id: string;
+        name: string;
+        unlocked: boolean;
+        chosen: boolean;
+        progress: number;
+        goal: number;
         rect: WgzRect;
       }[];
     } | null;

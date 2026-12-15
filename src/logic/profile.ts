@@ -22,9 +22,18 @@ export interface ProfileState {
   fresh: string[];
   /** 已經發過賀禮（骨頭幣）的稱號 id（T061）；拿到了但不在這裡的，下次回主頁會補發 */
   paid: string[];
+  /** 自己選的頭像框 id（T062，清單見 src/logic/frames.ts）；空字串是預設的金邊 */
+  frame: string;
 }
 
-export const EMPTY_PROFILE: ProfileState = { name: '', title: '', known: [], fresh: [], paid: [] };
+export const EMPTY_PROFILE: ProfileState = {
+  name: '',
+  title: '',
+  known: [],
+  fresh: [],
+  paid: [],
+  frame: '',
+};
 
 /** 名字最多幾個字 */
 export const PROFILE_NAME_MAX = 8;
@@ -78,6 +87,8 @@ export function sanitizeProfile(raw: unknown): ProfileState {
     known: idList(v.known),
     fresh: idList(v.fresh),
     paid: idList(v.paid),
+    // 頭像框也只存 id；拿到了沒由 shownFrame 判斷
+    frame: typeof v.frame === 'string' && TITLE_ID.test(v.frame) ? v.frame : '',
   };
 }
 
