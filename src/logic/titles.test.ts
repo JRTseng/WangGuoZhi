@@ -276,6 +276,7 @@ describe('拿到新稱號的通知（T060）', () => {
       known: ['win-10'],
       fresh: ['win-10'],
       paid: ['win-10'],
+      frame: '',
     });
     expect(sanitizeProfile({ name: '阿明', title: 'win-10' })).toEqual({
       name: '阿明',
@@ -283,6 +284,7 @@ describe('拿到新稱號的通知（T060）', () => {
       known: [],
       fresh: [],
       paid: [],
+      frame: '',
     });
     expect(sanitizeProfile({ known: ['win-10', 'win-10', 5, 'BAD ID'], fresh: 'x' })).toMatchObject(
       {

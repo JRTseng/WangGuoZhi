@@ -293,3 +293,96 @@ test('稱號賀禮與帳號卡：以前通知過的稱號補發骨頭幣一次�
   expect((await wgz(page)).lobby).toMatchObject({ titleToast: '', titleGift: 0 });
   expect((await saved(page)).resources.bones).toBe(s.resources.bones + 70);
 });
+
+test('頭像框：點名片頭像開清單，拿到的換得上、沒拿到的換不了，主頁帳號卡跟著換', async ({
+  page,
+}) => {
+  await openLobby(page, '?fast=1');
+  expect((await wgz(page)).lobby!.lord!.frame).toBe('');
+  await openProfile(page);
+  // 新存檔：只有預設金邊
+  let p = (await wgz(page)).profile!;
+  expect(p).toMatchObject({ frame: '', frameName: '金邊', frames: null });
+  expect(p.frameButton.height).toBeGreaterThanOrEqual(44);
+  await tap(page, p.frameButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.frames);
+  let f = (await wgz(page)).profile!.frames!;
+  expect(f).toMatchObject({ owned: 1, total: 8 });
+  expect(f.cells).toHaveLength(8);
+  for (const c of f.cells) {
+    expect(c.rect.x).toBeGreaterThanOrEqual(0);
+    expect(c.rect.y).toBeGreaterThanOrEqual(0);
+    expect(c.rect.x + c.rect.width).toBeLessThanOrEqual(844);
+    expect(c.rect.y + c.rect.height).toBeLessThanOrEqual(390);
+    expect(c.rect.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/frame-picker-new.png` });
+  // 沒拿到的點了不會換，視窗也不會關
+  await tap(page, f.cells.find((c) => c.id === 'crown')!.rect);
+  await page.waitForTimeout(150);
+  expect((await wgz(page)).profile!.frames).not.toBeNull();
+  expect((await saved(page)).profile.frame).toBe('');
+  await tap(page, f.close);
+  await expect.poll(async () => (await wgz(page)).profile!.frames).toBeNull();
+
+  // 玩到一半的存檔：城主 Lv.32、打贏 250 場、登天塔 60 層
+  await openLobby(page, '?fast=1');
+  const s = await saved(page);
+  await patchSave(page, {
+    profile: { ...s.profile, name: '阿明城主' },
+    lord: { level: 32, exp: 800 },
+    quests: { ...s.quests, wins: 250 },
+    tower: { ...s.tower, best: 60 },
+  });
+  await openProfile(page);
+  await tap(page, (await wgz(page)).profile!.frameButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.frames);
+  f = (await wgz(page)).profile!.frames!;
+  expect(f.owned).toBe(5);
+  expect(f.cells.filter((c) => c.unlocked).map((c) => c.id)).toEqual([
+    '',
+    'bamboo',
+    'banner',
+    'cloud',
+    'star',
+  ]);
+  expect(f.cells.find((c) => c.id === 'sakura')).toMatchObject({ unlocked: false, goal: 30 });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/frame-picker.png` });
+
+  await tap(page, f.cells.find((c) => c.id === 'star')!.rect);
+  await expect.poll(async () => (await wgz(page)).profile!.frame).toBe('star');
+  p = (await wgz(page)).profile!;
+  expect(p).toMatchObject({ frameName: '星光框', frames: null });
+  expect((await saved(page)).profile.frame).toBe('star');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/frame-card.png` });
+
+  // 再打開：用著的那格標起來；點遮罩關掉
+  await tap(page, p.frameButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.frames);
+  expect((await wgz(page)).profile!.frames!.cells.filter((c) => c.chosen).map((c) => c.id)).toEqual(
+    ['star'],
+  );
+  await tap(page, { x: 2, y: 180, width: 10, height: 30 });
+  await expect.poll(async () => (await wgz(page)).profile!.frames).toBeNull();
+
+  // 回主頁：帳號卡的頭像跟著換；重新整理還在
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby!.lord!.frame).toBe('star');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/frame-lobby.png` });
+  await page.reload();
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby!.lord!.frame).toBe('star');
+
+  // 換回預設金邊
+  await openProfile(page);
+  await tap(page, (await wgz(page)).profile!.frameButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.frames);
+  await tap(page, (await wgz(page)).profile!.frames!.cells[0].rect);
+  await expect.poll(async () => (await wgz(page)).profile!.frame).toBe('');
+  expect((await saved(page)).profile.frame).toBe('');
+});

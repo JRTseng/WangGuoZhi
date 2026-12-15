@@ -52,6 +52,7 @@ import { REGIONS, findStage } from '../data/regions';
 import { RESOURCE_LABELS, type Resources } from '../data/resources';
 import { STORIES } from '../data/stories';
 import { clearAutoSummary, setAuto } from '../logic/auto';
+import { shownFrame } from '../logic/frames';
 import { lordExpNeeded } from '../logic/lord';
 import { profileName } from '../logic/profile';
 import { announceTitles, freshTitleIds, shownTitle, titleToastText } from '../logic/titles';
@@ -75,6 +76,7 @@ import { teamPower } from '../logic/team';
 import { acknowledgeLoad, getState, saveStatus, setState, tick, timeOptions } from '../state/store';
 import { playSfx, setAmbience } from './components/audio';
 import { Button } from './components/Button';
+import { drawAvatarFrame } from './components/avatarFrame';
 import { drawDogHead } from './components/dogArt';
 import { DogSprite, HURT_ACTIONS } from './components/DogSprite';
 import { makeTapArea } from './components/hitArea';
@@ -223,7 +225,12 @@ export class LobbyScene extends Phaser.Scene {
         weatherOn: getState().settings.weather,
         weatherChip: this.weatherChipRect,
         umbrella: umbrellaFor(this.scenery?.weather ?? 'clear'),
-        lord: { ...getState().lord, title: shownTitle(getState()), name: profileName(getState()) },
+        lord: {
+          ...getState().lord,
+          title: shownTitle(getState()),
+          name: profileName(getState()),
+          frame: shownFrame(getState()).id,
+        },
         bond: this.bondDebug(),
         buttons: buttons as NonNullable<WgzDebugState['lobby']>['buttons'],
       },
@@ -874,10 +881,8 @@ export class LobbyScene extends Phaser.Scene {
       breed: d.breed,
       photo: d.id,
     });
-    g.lineStyle(4, LOBBY.gold, 1);
-    g.strokeCircle(cx, cy, R);
-    g.lineStyle(1.5, 0x8a5a1a, 1);
-    g.strokeCircle(cx, cy, R + 2);
+    // 頭像框（T062）：城主名片上挑的那個
+    drawAvatarFrame(g, cx, cy, R, shownFrame(st));
     const tx = cx + R + 10;
     // 城主名字（T061）、稱號、總戰力，最下面一條細的經驗條；等級改成頭像下面的小牌子
     const textW = r.width - tx - 8;
