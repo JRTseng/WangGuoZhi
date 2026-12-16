@@ -386,3 +386,76 @@ test('頭像框：點名片頭像開清單，拿到的換得上、沒拿到的�
   await expect.poll(async () => (await wgz(page)).profile!.frame).toBe('');
   expect((await saved(page)).profile.frame).toBe('');
 });
+
+test('新頭像框通知：回主頁跳通知送骨頭幣、一路亮紅點，打開換頭像框看過就收掉，不會再跳', async ({
+  page,
+}) => {
+  await openLobby(page, '?fast=1');
+  // 新存檔沒有東西要通知
+  expect((await wgz(page)).lobby).toMatchObject({ frameFresh: 0, frameToast: '', frameGift: 0 });
+  const s = await saved(page);
+  await patchSave(page, { lord: { level: 12, exp: 0 } });
+
+  // 主頁：跳通知、骨頭幣入袋、帳號卡頭像亮紅點
+  const lobby = (await wgz(page)).lobby!;
+  expect(lobby.frameFresh).toBe(1);
+  expect(lobby.frameToast).toBe('拿到新頭像框「竹葉框」，骨頭幣 +30\n到城主名片點頭像換上');
+  expect(lobby.frameGift).toBe(30);
+  const after = await saved(page);
+  expect(after.resources.bones).toBe(s.resources.bones + 30);
+  expect(after.profile).toMatchObject({ frameKnown: ['bamboo'], frameFresh: ['bamboo'] });
+  await page.screenshot({ path: `${SHOTS}/frame-notice-lobby.png` });
+
+  // 設定面板的「城主名片」按鈕亮紅點
+  await tap(page, lobby.buttons.account);
+  await page.waitForFunction(() => !!window.__WGZ__?.settings?.rects.profile);
+  expect((await wgz(page)).settings!.profileDot).toBe(true);
+  await tap(page, (await wgz(page)).settings!.rects.profile);
+  await waitScene(page, 'ProfileScene');
+
+  // 名片的頭像亮紅點（換稱號那顆不亮）；打開清單，剛拿到的那格標「新」
+  expect((await wgz(page)).profile).toMatchObject({ frameDot: true, titleDot: false });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/frame-notice-card.png` });
+  await tap(page, (await wgz(page)).profile!.frameButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.frames);
+  const f = (await wgz(page)).profile!.frames!;
+  expect(f.cells.filter((c) => c.fresh).map((c) => c.id)).toEqual(['bamboo']);
+  expect(f.cells.find((c) => c.id === 'star')!.bones).toBe(80);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/frame-notice-picker.png` });
+  expect((await saved(page)).profile.frameFresh).toEqual([]);
+
+  // 關掉：紅點收掉，再打開也不標「新」
+  await tap(page, f.close);
+  await expect.poll(async () => (await wgz(page)).profile!.frames).toBeNull();
+  expect((await wgz(page)).profile!.frameDot).toBe(false);
+  await tap(page, (await wgz(page)).profile!.frameButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.frames);
+  expect((await wgz(page)).profile!.frames!.cells.some((c) => c.fresh)).toBe(false);
+  await tap(page, (await wgz(page)).profile!.frames!.close);
+  await expect.poll(async () => (await wgz(page)).profile!.frames).toBeNull();
+
+  // 回主頁、重新整理都不會再跳，骨頭幣也不會再送
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby).toMatchObject({ frameFresh: 0, frameToast: '', frameGift: 0 });
+  await page.reload();
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby).toMatchObject({ frameFresh: 0, frameToast: '', frameGift: 0 });
+  expect((await saved(page)).resources.bones).toBe(s.resources.bones + 30);
+  await tap(page, (await wgz(page)).lobby!.buttons.account);
+  await page.waitForFunction(() => !!window.__WGZ__?.settings?.rects.profile);
+  expect((await wgz(page)).settings!.profileDot).toBe(false);
+});
+
+test('新頭像框通知：同時拿到稱號與頭像框，接成同一則通知，兩邊的骨頭幣都入袋', async ({ page }) => {
+  await openLobby(page, '?fast=1');
+  const s = await saved(page);
+  await patchSave(page, { lord: { level: 10, exp: 0 }, quests: { ...s.quests, wins: 250 } });
+  const lobby = (await wgz(page)).lobby!;
+  expect(lobby).toMatchObject({ titleFresh: 2, titleGift: 70, frameFresh: 2, frameGift: 90 });
+  expect(lobby.frameToast).toContain('拿到新頭像框「竹葉框」「戰旗框」，骨頭幣 +90');
+  expect((await saved(page)).resources.bones).toBe(s.resources.bones + 160);
+  await page.screenshot({ path: `${SHOTS}/frame-notice-both.png` });
+});

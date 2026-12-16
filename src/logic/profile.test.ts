@@ -44,6 +44,8 @@ describe('城主名字', () => {
       fresh: [],
       paid: [],
       frame: '',
+      frameKnown: [],
+      frameFresh: [],
     });
     expect(sanitizeProfile({ name: 5 })).toEqual({
       name: '',
@@ -52,6 +54,8 @@ describe('城主名字', () => {
       fresh: [],
       paid: [],
       frame: '',
+      frameKnown: [],
+      frameFresh: [],
     });
     expect(sanitizeProfile({ name: '  大耳的主人  ' })).toMatchObject({
       name: '大耳的主人',
@@ -85,6 +89,8 @@ describe('城主名字', () => {
       fresh: [],
       paid: [],
       frame: '',
+      frameKnown: [],
+      frameFresh: [],
     });
     const file = JSON.parse(serialize(named, 0));
     delete file.state.profile;
@@ -97,6 +103,8 @@ describe('城主名字', () => {
       fresh: [],
       paid: [],
       frame: '',
+      frameKnown: [],
+      frameFresh: [],
     });
   });
 });

@@ -24,6 +24,10 @@ export interface ProfileState {
   paid: string[];
   /** 自己選的頭像框 id（T062，清單見 src/logic/frames.ts）；空字串是預設的金邊 */
   frame: string;
+  /** 已經通知過、也發過賀禮的頭像框 id（T063）；拿到了但不在這裡的，下次回主頁會跳通知並送骨頭幣 */
+  frameKnown: string[];
+  /** 通知過但玩家還沒打開「換頭像框」看過的頭像框 id（T063）；有的話名片入口亮紅點 */
+  frameFresh: string[];
 }
 
 export const EMPTY_PROFILE: ProfileState = {
@@ -33,6 +37,8 @@ export const EMPTY_PROFILE: ProfileState = {
   fresh: [],
   paid: [],
   frame: '',
+  frameKnown: [],
+  frameFresh: [],
 };
 
 /** 名字最多幾個字 */
@@ -89,6 +95,8 @@ export function sanitizeProfile(raw: unknown): ProfileState {
     paid: idList(v.paid),
     // 頭像框也只存 id；拿到了沒由 shownFrame 判斷
     frame: typeof v.frame === 'string' && TITLE_ID.test(v.frame) ? v.frame : '',
+    frameKnown: idList(v.frameKnown),
+    frameFresh: idList(v.frameFresh),
   };
 }
 

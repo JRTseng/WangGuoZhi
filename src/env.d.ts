@@ -73,6 +73,12 @@ interface WgzDebugState {
     titleToast?: string;
     /** 這次進主頁入袋的稱號賀禮骨頭幣（T061）；沒有是 0 */
     titleGift?: number;
+    /** 剛拿到、還沒看過的頭像框有幾個（T063）；大於 0 時帳號卡頭像也亮紅點 */
+    frameFresh?: number;
+    /** 這次進主頁跳的新頭像框通知（T063）；沒有是空字串 */
+    frameToast?: string;
+    /** 這次進主頁入袋的頭像框賀禮骨頭幣（T063）；沒有是 0 */
+    frameGift?: number;
     /** 主頁角色的好感度（T042）：等級、累積點數、今天還能不能摸、剛剛說的話、可以摸的範圍 */
     bond?: {
       level: number;
@@ -323,6 +329,8 @@ interface WgzDebugState {
     frameName: string;
     /** 名片上的頭像：點了開選頭像框的視窗 */
     frameButton: WgzRect;
+    /** 頭像上有沒有紅點（T063：有還沒看過的新頭像框） */
+    frameDot: boolean;
     /** 選頭像框的視窗；沒開是 null */
     frames: {
       close: WgzRect;
@@ -335,6 +343,10 @@ interface WgzDebugState {
         chosen: boolean;
         progress: number;
         goal: number;
+        /** 剛拿到、標著「新」（T063） */
+        fresh: boolean;
+        /** 拿到時送的骨頭幣（T063） */
+        bones: number;
         rect: WgzRect;
       }[];
     } | null;
