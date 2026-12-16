@@ -12,6 +12,7 @@ import { closeSaveTransfer, openSaveTransfer } from './SaveTransfer';
 import { INSTALL_CANCEL_TEXT, INSTALL_DONE_TEXT, IOS_INSTALL_HINT } from '../../logic/pwa';
 import { lordExpNeeded } from '../../logic/lord';
 import { profileName } from '../../logic/profile';
+import { freshFrameIds } from '../../logic/frames';
 import { freshTitleIds, shownTitle } from '../../logic/titles';
 import { nextVolume, volumeText } from '../../logic/volume';
 import { playSfx } from './audio';
@@ -113,8 +114,8 @@ export class SettingsPanel {
         this.scene.scene.start('ProfileScene');
       },
     );
-    // 有還沒看過的新稱號：按鈕右上角亮紅點（T060）
-    this.profileDot = freshTitleIds(getState()).length > 0;
+    // 有還沒看過的新稱號（T060）或新頭像框（T063）：按鈕右上角亮紅點
+    this.profileDot = freshTitleIds(getState()).length + freshFrameIds(getState()).length > 0;
     if (this.profileDot) {
       layer.add(
         this.scene.add

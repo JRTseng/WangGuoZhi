@@ -5,11 +5,16 @@ import { BOND_NEED } from './bond';
 import {
   DEFAULT_FRAME,
   FRAMES,
+  announceFrames,
   chosenFrameId,
   findFrame,
   frameCount,
+  frameToastText,
   frameUnlocked,
   frameViews,
+  freshFrameIds,
+  joinToasts,
+  markFramesSeen,
   setProfileFrame,
   shownFrame,
 } from './frames';
@@ -128,5 +133,98 @@ describe('換頭像框', () => {
     expect(sanitizeProfile({ frame: 'BAD ID' }).frame).toBe('');
     expect(sanitizeProfile({ frame: 7 }).frame).toBe('');
     expect(sanitizeProfile({ frame: 'star' }).frame).toBe('star');
+  });
+});
+
+describe('新頭像框通知與賀禮（T063）', () => {
+  it('每個框都有賀禮，預設金邊沒有', () => {
+    for (const f of FRAMES) expect(f.bones).toBeGreaterThan(0);
+    expect(DEFAULT_FRAME.bones).toBe(0);
+    expect(FRAMES.reduce((n, f) => n + f.bones, 0)).toBe(480);
+  });
+
+  it('新存檔沒有東西要通知', () => {
+    const s = fresh();
+    const r = announceFrames(s);
+    expect(r.state).toBe(s);
+    expect(r).toMatchObject({ names: [], bones: 0 });
+    expect(freshFrameIds(s)).toEqual([]);
+  });
+
+  it('拿到新框：通知一次、骨頭幣入袋一次、記成還沒看過', () => {
+    const s = withLord(32);
+    const r = announceFrames(s);
+    expect(r.names).toEqual(['竹葉框', '星光框']);
+    expect(r.bones).toBe(110);
+    expect(r.state.resources.bones).toBe(s.resources.bones + 110);
+    expect(r.state.profile.frameKnown).toEqual(['bamboo', 'star']);
+    expect(freshFrameIds(r.state)).toEqual(['bamboo', 'star']);
+    expect(
+      frameViews(r.state)
+        .filter((v) => v.fresh)
+        .map((v) => v.id),
+    ).toEqual(['bamboo', 'star']);
+    expect(frameViews(r.state).find((v) => v.id === 'crown')).toMatchObject({
+      fresh: false,
+      bones: 150,
+    });
+    // 再呼叫一次：沒有新的
+    const again = announceFrames(r.state);
+    expect(again.state).toBe(r.state);
+    expect(again.bones).toBe(0);
+  });
+
+  it('之後又拿到一個：只通知新的那個', () => {
+    const a = announceFrames(withLord(10)).state;
+    const r = announceFrames({ ...a, lord: { level: 30, exp: 0 } });
+    expect(r.names).toEqual(['星光框']);
+    expect(r.bones).toBe(80);
+    expect(r.state.profile.frameKnown).toEqual(['bamboo', 'star']);
+  });
+
+  it('看過就收掉紅點；沒有的時候回傳同一個 state', () => {
+    const r = announceFrames(withLord(10)).state;
+    const seen = markFramesSeen(r);
+    expect(freshFrameIds(seen)).toEqual([]);
+    expect(seen.profile.frameKnown).toEqual(['bamboo']);
+    expect(markFramesSeen(seen)).toBe(seen);
+  });
+
+  it('存檔裡記著還沒看過、其實沒拿到的框：不亮紅點', () => {
+    const s = fresh();
+    const odd = { ...s, profile: { ...s.profile, frameFresh: ['crown', 'whatever'] } };
+    expect(freshFrameIds(odd)).toEqual([]);
+  });
+
+  it('通知的字', () => {
+    expect(frameToastText([])).toBe('');
+    expect(frameToastText(['竹葉框'], 30)).toBe(
+      '拿到新頭像框「竹葉框」，骨頭幣 +30\n到城主名片點頭像換上',
+    );
+    expect(frameToastText(['甲', '乙', '丙', '丁'], 5)).toContain(
+      '拿到新頭像框「甲」「乙」「丙」等 4 個，骨頭幣 +5',
+    );
+    expect(joinToasts('', '')).toBe('');
+    expect(joinToasts('稱號\n去換', '')).toBe('稱號\n去換');
+    expect(joinToasts('', '框\n去換')).toBe('框\n去換');
+    expect(joinToasts('稱號\n去換', '框\n去換')).toBe('稱號\n框');
+  });
+
+  it('存檔：存得回來，舊存檔沒有就是空的，怪東西濾掉', () => {
+    const r = announceFrames(withLord(10)).state;
+    const back = deserialize(serialize(r, 0), 0).state.profile;
+    expect(back.frameKnown).toEqual(['bamboo']);
+    expect(back.frameFresh).toEqual(['bamboo']);
+    const file = JSON.parse(serialize(r, 0));
+    delete file.state.profile.frameKnown;
+    delete file.state.profile.frameFresh;
+    expect(deserialize(JSON.stringify(file), 0).state.profile).toMatchObject({
+      frameKnown: [],
+      frameFresh: [],
+    });
+    expect(sanitizeProfile({ frameKnown: ['star', 'BAD ID', 3, 'star'] }).frameKnown).toEqual([
+      'star',
+    ]);
+    expect(sanitizeProfile({ frameFresh: 'star' }).frameFresh).toEqual([]);
   });
 });

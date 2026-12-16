@@ -52,7 +52,13 @@ import { REGIONS, findStage } from '../data/regions';
 import { RESOURCE_LABELS, type Resources } from '../data/resources';
 import { STORIES } from '../data/stories';
 import { clearAutoSummary, setAuto } from '../logic/auto';
-import { shownFrame } from '../logic/frames';
+import {
+  announceFrames,
+  frameToastText,
+  freshFrameIds,
+  joinToasts,
+  shownFrame,
+} from '../logic/frames';
 import { lordExpNeeded } from '../logic/lord';
 import { profileName } from '../logic/profile';
 import { announceTitles, freshTitleIds, shownTitle, titleToastText } from '../logic/titles';
@@ -283,13 +289,22 @@ export class LobbyScene extends Phaser.Scene {
     const r = announceTitles(getState());
     if (r.state !== getState()) setState(r.state);
     // 稱號賀禮（T061）：骨頭幣已經入袋，寫在同一句通知裡
-    const text = titleToastText(r.names, r.bones);
+    const titleText = titleToastText(r.names, r.bones);
+    // 新頭像框（T063）：一樣跳通知、送骨頭幣，和稱號接成同一則
+    const f = announceFrames(getState());
+    if (f.state !== getState()) setState(f.state);
+    const frameText = frameToastText(f.names, f.bones);
+    const text = joinToasts(titleText, frameText);
     const fresh = freshTitleIds(getState()).length;
-    this.titleDot?.setVisible(fresh > 0);
+    const frameFresh = freshFrameIds(getState()).length;
+    this.titleDot?.setVisible(fresh + frameFresh > 0);
     if (window.__WGZ__?.lobby) {
       window.__WGZ__.lobby.titleFresh = fresh;
-      window.__WGZ__.lobby.titleToast = text;
+      window.__WGZ__.lobby.titleToast = titleText;
       window.__WGZ__.lobby.titleGift = r.bones;
+      window.__WGZ__.lobby.frameFresh = frameFresh;
+      window.__WGZ__.lobby.frameToast = frameText;
+      window.__WGZ__.lobby.frameGift = f.bones;
     }
     if (!text) return;
     playSfx('levelup');
@@ -924,7 +939,7 @@ export class LobbyScene extends Phaser.Scene {
     this.titleDot = this.add
       .circle(cx + R * 0.72, cy - R * 0.72, 7, 0xe0452c)
       .setStrokeStyle(2, 0xffffff)
-      .setVisible(freshTitleIds(st).length > 0);
+      .setVisible(freshTitleIds(st).length + freshFrameIds(st).length > 0);
     c.add(this.titleDot);
     makeTapArea(c, r.width, r.height);
     c.on('pointerup', () => this.openSettings());

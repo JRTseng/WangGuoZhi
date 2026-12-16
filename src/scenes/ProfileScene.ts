@@ -7,6 +7,8 @@ import {
   type FrameView,
   frameCount,
   frameViews,
+  freshFrameIds,
+  markFramesSeen,
   setProfileFrame,
   shownFrame,
 } from '../logic/frames';
@@ -125,6 +127,11 @@ export class ProfileScene extends Phaser.Scene {
     const avatar = put(this.add.container(frameBtn.x, frameBtn.y));
     makeTapArea(avatar, frameBtn.width, frameBtn.height);
     avatar.on('pointerup', () => this.openFramePicker());
+    // 有還沒看過的新頭像框（T063）：頭像右上角亮紅點，打開清單看過就收掉
+    const frameDot = freshFrameIds(st).length > 0;
+    if (frameDot) {
+      put(this.add.circle(cx + R * 0.74, cy - R * 0.74, 7, RED).setStrokeStyle(2, 0xffffff));
+    }
 
     let y = cy + R + 12;
     const name = profileName(st);
@@ -233,6 +240,7 @@ export class ProfileScene extends Phaser.Scene {
         frame: frame.id,
         frameName: frame.name,
         frameButton: frameBtn,
+        frameDot,
         frames: null,
         card,
         stats: stats.map((s, i) => ({ ...s, rect: tiles[i] })),
@@ -364,8 +372,11 @@ export class ProfileScene extends Phaser.Scene {
     if (isTextPromptOpen() || this.picker) return;
     playSfx('tap');
     const st = getState();
+    // 先照「還沒看過」的樣子畫（剛拿到的標「新」），再記成看過了
     const views = frameViews(st);
     const count = frameCount(st);
+    const seen = markFramesSeen(st);
+    if (seen !== st) setState(seen);
     const { layer, box } = openModal(this, { width: 812, height: 366 }, () => this.closePicker());
     this.picker = layer;
     const g = this.add.graphics();
@@ -443,13 +454,25 @@ export class ProfileScene extends Phaser.Scene {
             this,
             tx,
             th / 2 + 22,
-            v.chosen ? '使用中' : v.unlocked ? '點一下換上' : `${v.progress}／${v.goal}`,
+            v.chosen
+              ? '使用中'
+              : v.unlocked
+                ? '點一下換上'
+                : `${v.progress}／${v.goal}${v.bones > 0 ? `・骨頭幣 ${v.bones}` : ''}`,
             12,
             v.chosen ? '#8a4a12' : COLORS.inkSoft,
             v.chosen,
           ).setOrigin(0, 0.5),
         ),
       );
+      if (v.fresh) {
+        // 剛拿到的：右上角一顆紅色的「新」
+        const tag = this.add.graphics();
+        tag.fillStyle(RED, 1);
+        tag.fillRoundedRect(tw - 30, 4, 26, 18, 9);
+        cell.add(tag);
+        cell.add(addText(this, tw - 17, 13, '新', 12, '#ffffff', true).setOrigin(0.5));
+      }
       makeTapArea(cell, tw, th, 0);
       cell.on('pointerup', () => {
         if (!v.unlocked) return;
@@ -473,6 +496,8 @@ export class ProfileScene extends Phaser.Scene {
             chosen: v.chosen,
             progress: v.progress,
             goal: v.goal,
+            fresh: v.fresh,
+            bones: v.bones,
             rect: cells[i],
           })),
         },
