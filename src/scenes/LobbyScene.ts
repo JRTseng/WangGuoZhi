@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { avatarDog } from '../logic/avatar';
 import { COLORS } from '../config';
 import { BACKGROUNDS } from '../data/backgrounds';
 import { DOGS, FACTION_NAMES, findDog } from '../data/dogs';
@@ -236,6 +237,7 @@ export class LobbyScene extends Phaser.Scene {
           title: shownTitle(getState()),
           name: profileName(getState()),
           frame: shownFrame(getState()).id,
+          avatar: avatarDog(getState()).id,
         },
         bond: this.bondDebug(),
         buttons: buttons as NonNullable<WgzDebugState['lobby']>['buttons'],
@@ -888,7 +890,8 @@ export class LobbyScene extends Phaser.Scene {
     drawPanel(g, cx, 8, r.width - cx, r.height - 16, 14, LOBBY.panel, 0.85);
     drawPaw(g, r.width - 36, r.height - 22, 5, LOBBY.gold, 0.45);
     // 頭像
-    const d = findDog(st.lobbyDogId) ?? DOGS[0];
+    // 頭像（T064）：城主名片上挑的夥伴，沒挑就是主頁夥伴
+    const d = avatarDog(st);
     g.fillStyle(0xfff6e8, 1);
     g.fillCircle(cx, cy, R);
     drawDogHead(g, cx, cy + 4, R * 0.62, d.color, d.accent, {

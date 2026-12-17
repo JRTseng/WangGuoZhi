@@ -66,7 +66,14 @@ interface WgzDebugState {
     /** 信箱有幾封信還沒看或附件還沒領（T040）；大於 0 時「信箱」亮紅點 */
     mailReady?: number;
     /** 城主等級、經驗與稱號 */
-    lord?: { level: number; exp: number; title: string; name?: string; frame?: string };
+    lord?: {
+      level: number;
+      exp: number;
+      title: string;
+      name?: string;
+      frame?: string;
+      avatar?: string;
+    };
     /** 剛拿到、還沒看過的稱號有幾個（T060）；大於 0 時帳號卡頭像亮紅點 */
     titleFresh?: number;
     /** 這次進主頁跳的新稱號通知（T060）；沒有是空字串 */
@@ -331,6 +338,23 @@ interface WgzDebugState {
     frameButton: WgzRect;
     /** 頭像上有沒有紅點（T063：有還沒看過的新頭像框） */
     frameDot: boolean;
+    /** 名片上畫的頭像是哪一隻（T064），和玩家自己挑的 id（空字串是跟著主頁夥伴） */
+    avatar: string;
+    avatarChosen: string;
+    /** 「換頭像」按鈕 */
+    avatarButton: WgzRect;
+    /** 選頭像的視窗；沒開是 null */
+    avatars: {
+      close: WgzRect;
+      /** 清單一共幾格（含第一格「跟著主頁」） */
+      total: number;
+      page: number;
+      pages: number;
+      /** 翻頁按鈕；只有一頁時是 null */
+      prev: WgzRect | null;
+      next: WgzRect | null;
+      cells: { id: string; name: string; dogId: string; chosen: boolean; rect: WgzRect }[];
+    } | null;
     /** 選頭像框的視窗；沒開是 null */
     frames: {
       close: WgzRect;

@@ -279,6 +279,7 @@ describe('拿到新稱號的通知（T060）', () => {
       frame: '',
       frameKnown: [],
       frameFresh: [],
+      avatar: '',
     });
     expect(sanitizeProfile({ name: '阿明', title: 'win-10' })).toEqual({
       name: '阿明',
@@ -289,6 +290,7 @@ describe('拿到新稱號的通知（T060）', () => {
       frame: '',
       frameKnown: [],
       frameFresh: [],
+      avatar: '',
     });
     expect(sanitizeProfile({ known: ['win-10', 'win-10', 5, 'BAD ID'], fresh: 'x' })).toMatchObject(
       {
