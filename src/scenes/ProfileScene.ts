@@ -1,6 +1,16 @@
 import Phaser from 'phaser';
 import { COLORS } from '../config';
-import { DOGS, FACTION_NAMES, findDog } from '../data/dogs';
+import { FACTION_NAMES } from '../data/dogs';
+import {
+  AVATAR_COLS,
+  avatarChosenPage,
+  avatarDog,
+  avatarPage,
+  avatarPageCount,
+  avatarViews,
+  chosenAvatarId,
+  setProfileAvatar,
+} from '../logic/avatar';
 import { playerFaction } from '../logic/faction';
 import type { Rect } from '../logic/layout';
 import {
@@ -46,12 +56,12 @@ const COLS = 4;
 
 /**
  * 城主名片（T058）：設定面板右上角「城主名片」進來。
- * 左邊是名片（主頁角色的頭像、城主名字、等級稱號、陣營），右邊十二格戰績。
+ * 左邊是名片（頭像：主頁角色或自己挑的夥伴 T064、城主名字、等級稱號、陣營），右邊十二格戰績。
  * 戰績都從現有存檔算（src/logic/profile.ts），這裡只有名字可以改。
  */
 export class ProfileScene extends Phaser.Scene {
   private body!: Phaser.GameObjects.Container;
-  /** 選稱號（T059）或選頭像框（T062）的視窗；沒開是 null */
+  /** 選稱號（T059）、選頭像框（T062）或選頭像（T064）的視窗；沒開是 null */
   private picker: Phaser.GameObjects.Container | null = null;
 
   constructor() {
@@ -106,7 +116,7 @@ export class ProfileScene extends Phaser.Scene {
     const cy = card.y + 30 + R;
     g.fillStyle(0xfff1c9, 1);
     g.fillCircle(cx, cy, R);
-    const dog = findDog(st.lobbyDogId) ?? DOGS[0];
+    const dog = avatarDog(st);
     drawDogHead(g, cx, cy + 5, R * 0.62, dog.color, dog.accent, {
       ...headLook(st, dog.id),
       breed: dog.breed,
@@ -174,12 +184,22 @@ export class ProfileScene extends Phaser.Scene {
     );
 
     // 名片下面兩顆並排：改名字、換稱號（T059）
-    const btnW = (card.width - 32 - 8) / 2;
+    const btnGap = 6;
+    const btnW = (card.width - 20 - btnGap * 2) / 3;
     const btnY = card.y + card.height - 44 - 26;
-    const renameBtn: Rect = { x: card.x + 16, y: btnY, width: btnW, height: 44 };
-    const titleBtn: Rect = { x: card.x + 16 + btnW + 8, y: btnY, width: btnW, height: 44 };
-    put(new Button(this, renameBtn, '改名字', () => this.rename(), 17));
-    put(new Button(this, titleBtn, '換稱號', () => this.openPicker(), 17));
+    const btnAt = (i: number): Rect => ({
+      x: card.x + 10 + i * (btnW + btnGap),
+      y: btnY,
+      width: btnW,
+      height: 44,
+    });
+    const renameBtn = btnAt(0);
+    const titleBtn = btnAt(1);
+    const avatarBtn = btnAt(2);
+    put(new Button(this, renameBtn, '改名字', () => this.rename(), 16));
+    put(new Button(this, titleBtn, '換稱號', () => this.openPicker(), 16));
+    // 換頭像（T064）：從自己有的夥伴裡挑一隻當頭像
+    put(new Button(this, avatarBtn, '換頭像', () => this.openAvatarPicker(), 16));
     // 有還沒看過的新稱號：按鈕右上角亮紅點（T060），打開清單看過就收掉
     const titleDot = freshTitleIds(st).length > 0;
     if (titleDot) {
@@ -194,7 +214,7 @@ export class ProfileScene extends Phaser.Scene {
         this,
         cx,
         card.y + card.height - 8,
-        `主頁夥伴：${dog.name}`,
+        chosenAvatarId(st) ? `頭像：${dog.name}` : `主頁夥伴：${dog.name}`,
         12,
         COLORS.inkSoft,
       ).setOrigin(0.5, 1),
@@ -242,8 +262,152 @@ export class ProfileScene extends Phaser.Scene {
         frameButton: frameBtn,
         frameDot,
         frames: null,
+        avatar: dog.id,
+        avatarChosen: chosenAvatarId(st),
+        avatarButton: avatarBtn,
+        avatars: null,
         card,
         stats: stats.map((s, i) => ({ ...s, rect: tiles[i] })),
+      },
+    });
+  }
+
+  /**
+   * 選頭像的視窗（T064）：第一格「跟著主頁」，後面是自己有的夥伴；一頁 24 格，多的翻頁。
+   * 沒給頁數就先翻到現在用的那一頁。
+   */
+  private openAvatarPicker(page?: number): void {
+    if (isTextPromptOpen()) return;
+    if (page === undefined) {
+      if (this.picker) return;
+      playSfx('tap');
+    }
+    this.closePicker(false);
+    const st = getState();
+    const views = avatarViews(st);
+    const pages = avatarPageCount(views.length);
+    const shown = avatarPage(views, page ?? avatarChosenPage(views));
+    const frame = shownFrame(st);
+    const { layer, box } = openModal(this, { width: 812, height: 366 }, () => this.closePicker());
+    this.picker = layer;
+    const g = this.add.graphics();
+    layer.add(g);
+    layer.add(addText(this, box.x + 18, box.y + 12, '換頭像', 22, COLORS.ink, true));
+    layer.add(
+      addText(
+        this,
+        box.x + 100,
+        box.y + 18,
+        `夥伴 ${views.length - 1} 隻・頭像只是好看，主頁站著的夥伴不會跟著換`,
+        13,
+        COLORS.inkSoft,
+      ),
+    );
+    const close: Rect = { x: box.x + box.width - 44 - 8, y: box.y + 4, width: 44, height: 44 };
+    const closeBtn = this.add.container(close.x, close.y);
+    closeBtn.add(addText(this, 22, 22, '✕', 22, COLORS.inkSoft, true).setOrigin(0.5));
+    makeTapArea(closeBtn, 44, 44);
+    closeBtn.on('pointerup', () => this.closePicker());
+    layer.add(closeBtn);
+
+    const pad = 14;
+    const gap = 6;
+    const rows = 3;
+    const top = box.y + 52;
+    // 超過一頁才在下面留翻頁那一列
+    const pagerH = pages > 1 ? 44 + gap : 0;
+    const tw = (box.width - pad * 2 - gap * (AVATAR_COLS - 1)) / AVATAR_COLS;
+    const th = (box.y + box.height - pad - pagerH - top - gap * (rows - 1)) / rows;
+    const cells: Rect[] = [];
+    const art = this.add.graphics();
+    layer.add(art);
+    shown.items.forEach((v, i) => {
+      const x = box.x + pad + (i % AVATAR_COLS) * (tw + gap);
+      const y = top + Math.floor(i / AVATAR_COLS) * (th + gap);
+      cells.push({ x, y, width: tw, height: th });
+      g.fillStyle(v.chosen ? 0xfff1c9 : COLORS.card, 1);
+      g.lineStyle(v.chosen ? 3 : 2, v.chosen ? GOLD : COLORS.cardBorder, 1);
+      g.fillRoundedRect(x, y, tw, th, 10);
+      g.strokeRoundedRect(x, y, tw, th, 10);
+      // 上面畫戴著現在頭像框的頭像，下面一行名字
+      const r = Math.min(26, (th - 26) / 2.5);
+      const ax = x + tw / 2;
+      const ay = y + 8 + r * 1.2;
+      art.fillStyle(0xfff1c9, 1);
+      art.fillCircle(ax, ay, r);
+      drawDogHead(art, ax, ay + r * 0.1, r * 0.62, v.dog.color, v.dog.accent, {
+        ...headLook(st, v.dog.id),
+        breed: v.dog.breed,
+        photo: v.dog.id,
+      });
+      drawAvatarFrame(art, ax, ay, r, frame);
+      const cell = this.add.container(x, y);
+      const label = addText(
+        this,
+        tw / 2,
+        th - 5,
+        v.chosen && v.id !== '' ? `${v.name}・用著` : v.name,
+        12,
+        v.chosen ? '#8a4a12' : COLORS.ink,
+        v.chosen || v.id === '',
+      ).setOrigin(0.5, 1);
+      if (label.width > tw - 6) label.setScale((tw - 6) / label.width);
+      cell.add(label);
+      makeTapArea(cell, tw, th, 0);
+      cell.on('pointerup', () => {
+        const next = setProfileAvatar(getState(), v.id);
+        if (next !== getState()) setState(next);
+        this.closePicker();
+      });
+      layer.add(cell);
+    });
+
+    let prev: Rect | null = null;
+    let next: Rect | null = null;
+    if (pages > 1) {
+      const by = box.y + box.height - pad - 44;
+      const mid = box.x + box.width / 2;
+      prev = { x: mid - 60 - 108, y: by, width: 108, height: 44 };
+      next = { x: mid + 60, y: by, width: 108, height: 44 };
+      const prevBtn = new Button(
+        this,
+        prev,
+        '上一頁',
+        () => this.openAvatarPicker(shown.page - 1),
+        17,
+      ).setEnabled(shown.page > 0);
+      const nextBtn = new Button(
+        this,
+        next,
+        '下一頁',
+        () => this.openAvatarPicker(shown.page + 1),
+        17,
+      ).setEnabled(shown.page < pages - 1);
+      layer.add([prevBtn, nextBtn]);
+      layer.add(
+        addText(this, mid, by + 22, `${shown.page + 1}／${pages}`, 17, COLORS.ink, true).setOrigin(
+          0.5,
+        ),
+      );
+    }
+    patchDebug({
+      profile: {
+        ...window.__WGZ__!.profile!,
+        avatars: {
+          close,
+          total: views.length,
+          page: shown.page,
+          pages,
+          prev,
+          next,
+          cells: shown.items.map((v, i) => ({
+            id: v.id,
+            name: v.name,
+            dogId: v.dog.id,
+            chosen: v.chosen,
+            rect: cells[i],
+          })),
+        },
       },
     });
   }
@@ -399,7 +563,7 @@ export class ProfileScene extends Phaser.Scene {
     closeBtn.on('pointerup', () => this.closePicker());
     layer.add(closeBtn);
 
-    const dog = findDog(st.lobbyDogId) ?? DOGS[0];
+    const dog = avatarDog(st);
     const look = { ...headLook(st, dog.id), breed: dog.breed, photo: dog.id };
     const pad = 14;
     const gap = 6;

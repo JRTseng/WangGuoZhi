@@ -487,6 +487,7 @@ export function createInitialState(now: number = Date.now()): GameState {
       frame: '',
       frameKnown: [],
       frameFresh: [],
+      avatar: '',
     },
   };
 }

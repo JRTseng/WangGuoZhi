@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openLobby, patchSave, tap, waitScene, wgz } from './helpers';
+import { DOGS } from '../../src/data/dogs';
 
 const SHOTS = 'artifacts/screenshots/profile';
 const saved = (page: Page) =>
@@ -458,4 +459,157 @@ test('新頭像框通知：同時拿到稱號與頭像框，接成同一則通�
   expect(lobby.frameToast).toContain('拿到新頭像框「竹葉框」「戰旗框」，骨頭幣 +90');
   expect((await saved(page)).resources.bones).toBe(s.resources.bones + 160);
   await page.screenshot({ path: `${SHOTS}/frame-notice-both.png` });
+});
+
+const nextFrame = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))),
+  );
+
+async function openAvatars(page: Page) {
+  await tap(page, (await wgz(page)).profile!.avatarButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.avatars);
+  await nextFrame(page);
+  return (await wgz(page)).profile!.avatars!;
+}
+
+test('自選頭像：從自己有的夥伴挑一隻，名片與主頁帳號卡都換，主頁夥伴不動，可以換回來', async ({
+  page,
+}) => {
+  await openLobby(page, '?fast=1');
+  const lobbyDog = (await wgz(page)).lobby!.dogId;
+  expect((await wgz(page)).lobby!.lord!.avatar).toBe(lobbyDog);
+  const owned: string[] = (await saved(page)).owned;
+  await openProfile(page);
+  let p = (await wgz(page)).profile!;
+  expect(p).toMatchObject({ avatar: lobbyDog, avatarChosen: '', avatars: null });
+  // 名片下面三顆按鈕都夠大、都在名片裡
+  for (const r of [p.rename, p.titleButton, p.avatarButton]) {
+    expect(r.height).toBeGreaterThanOrEqual(44);
+    expect(r.width).toBeGreaterThanOrEqual(44);
+    expect(r.x).toBeGreaterThanOrEqual(p.card.x);
+    expect(r.x + r.width).toBeLessThanOrEqual(p.card.x + p.card.width);
+  }
+
+  // 新存檔：第一格跟著主頁，後面是自己有的夥伴，一頁就放完
+  let a = await openAvatars(page);
+  expect(a).toMatchObject({ total: owned.length + 1, page: 0, pages: 1, prev: null, next: null });
+  expect(a.cells).toHaveLength(owned.length + 1);
+  expect(a.cells[0]).toMatchObject({ id: '', name: '跟著主頁', dogId: lobbyDog, chosen: true });
+  expect(
+    a.cells
+      .slice(1)
+      .map((c) => c.id)
+      .sort(),
+  ).toEqual([...owned].sort());
+  for (const c of a.cells) {
+    expect(c.rect.x).toBeGreaterThanOrEqual(0);
+    expect(c.rect.y).toBeGreaterThanOrEqual(0);
+    expect(c.rect.x + c.rect.width).toBeLessThanOrEqual(844);
+    expect(c.rect.y + c.rect.height).toBeLessThanOrEqual(390);
+    expect(c.rect.width).toBeGreaterThanOrEqual(44);
+    expect(c.rect.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/avatar-picker-new.png` });
+
+  // 挑一隻不是主頁夥伴的
+  const pick = a.cells.find((c) => c.id !== '' && c.id !== lobbyDog)!;
+  await tap(page, pick.rect);
+  await expect.poll(async () => (await wgz(page)).profile!.avatar).toBe(pick.id);
+  p = (await wgz(page)).profile!;
+  expect(p).toMatchObject({ avatarChosen: pick.id, avatars: null });
+  expect((await saved(page)).profile.avatar).toBe(pick.id);
+  expect((await saved(page)).lobbyDogId).toBe(lobbyDog);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/avatar-card.png` });
+
+  // 再打開：用著的那格標起來；點遮罩關掉
+  a = await openAvatars(page);
+  expect(a.cells.filter((c) => c.chosen).map((c) => c.id)).toEqual([pick.id]);
+  await tap(page, { x: 2, y: 180, width: 10, height: 30 });
+  await expect.poll(async () => (await wgz(page)).profile!.avatars).toBeNull();
+
+  // 回主頁：帳號卡的頭像換了，主頁站著的還是原本那隻；重新整理還在
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby!).toMatchObject({ dogId: lobbyDog, lord: { avatar: pick.id } });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/avatar-lobby.png` });
+  await page.reload();
+  await waitScene(page, 'LobbyScene');
+  expect((await wgz(page)).lobby!.lord!.avatar).toBe(pick.id);
+
+  // 換回跟著主頁
+  await openProfile(page);
+  a = await openAvatars(page);
+  await tap(page, a.cells[0].rect);
+  await expect.poll(async () => (await wgz(page)).profile!.avatarChosen).toBe('');
+  expect((await wgz(page)).profile!.avatar).toBe(lobbyDog);
+  expect((await saved(page)).profile.avatar).toBe('');
+});
+
+test('自選頭像：夥伴多了分頁，翻頁挑得到後面的，再打開先翻到用著的那一頁', async ({ page }) => {
+  await openLobby(page, '?fast=1');
+  const s = await saved(page);
+  const all = DOGS.filter((d) => (d.faction ?? 'dog') === 'dog').map((d) => d.id);
+  // 存檔裡掛著其實沒有的夥伴：照主頁夥伴畫
+  await patchSave(page, { owned: all, profile: { ...s.profile, avatar: 'nope' } });
+  const lobbyDog = (await wgz(page)).lobby!.dogId;
+  expect((await wgz(page)).lobby!.lord!.avatar).toBe(lobbyDog);
+  await openProfile(page);
+  expect((await wgz(page)).profile!).toMatchObject({ avatar: lobbyDog, avatarChosen: '' });
+
+  let a = await openAvatars(page);
+  const pages = Math.ceil((all.length + 1) / 24);
+  expect(pages).toBeGreaterThan(1);
+  expect(a).toMatchObject({ total: all.length + 1, page: 0, pages });
+  expect(a.cells).toHaveLength(24);
+  expect(a.prev!.height).toBeGreaterThanOrEqual(44);
+  expect(a.next!.height).toBeGreaterThanOrEqual(44);
+  for (const r of [a.prev!, a.next!, ...a.cells.map((c) => c.rect)]) {
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.x + r.width).toBeLessThanOrEqual(844);
+    expect(r.y + r.height).toBeLessThanOrEqual(390);
+    expect(r.height).toBeGreaterThanOrEqual(44);
+  }
+  // 格子不會壓到翻頁按鈕
+  expect(Math.max(...a.cells.map((c) => c.rect.y + c.rect.height))).toBeLessThanOrEqual(a.prev!.y);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/avatar-picker-pages.png` });
+
+  // 第一頁按「上一頁」不會動
+  await tap(page, a.prev!);
+  await page.waitForTimeout(150);
+  expect((await wgz(page)).profile!.avatars!.page).toBe(0);
+
+  // 翻到最後一頁
+  const first = a.cells.map((c) => c.id);
+  for (let i = 1; i < pages; i++) {
+    await tap(page, (await wgz(page)).profile!.avatars!.next!);
+    await expect.poll(async () => (await wgz(page)).profile!.avatars?.page).toBe(i);
+    await nextFrame(page);
+  }
+  a = (await wgz(page)).profile!.avatars!;
+  expect(a.cells).toHaveLength(all.length + 1 - 24 * (pages - 1));
+  expect(a.cells.some((c) => first.includes(c.id))).toBe(false);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/avatar-picker-last.png` });
+  // 最後一頁按「下一頁」不會動
+  await tap(page, a.next!);
+  await page.waitForTimeout(150);
+  expect((await wgz(page)).profile!.avatars!.page).toBe(pages - 1);
+
+  const pick = a.cells[a.cells.length - 1];
+  await tap(page, pick.rect);
+  await expect.poll(async () => (await wgz(page)).profile!.avatar).toBe(pick.id);
+  expect((await saved(page)).profile.avatar).toBe(pick.id);
+
+  // 再打開：直接在用著的那一頁
+  a = await openAvatars(page);
+  expect(a.page).toBe(pages - 1);
+  expect(a.cells.filter((c) => c.chosen).map((c) => c.id)).toEqual([pick.id]);
+  await tap(page, a.close);
+  await expect.poll(async () => (await wgz(page)).profile!.avatars).toBeNull();
 });

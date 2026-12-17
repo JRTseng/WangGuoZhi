@@ -28,6 +28,8 @@ export interface ProfileState {
   frameKnown: string[];
   /** 通知過但玩家還沒打開「換頭像框」看過的頭像框 id（T063）；有的話名片入口亮紅點 */
   frameFresh: string[];
+  /** 自己選的頭像（T064，規則見 src/logic/avatar.ts）：夥伴 id；空字串是跟著主頁夥伴 */
+  avatar: string;
 }
 
 export const EMPTY_PROFILE: ProfileState = {
@@ -39,6 +41,7 @@ export const EMPTY_PROFILE: ProfileState = {
   frame: '',
   frameKnown: [],
   frameFresh: [],
+  avatar: '',
 };
 
 /** 名字最多幾個字 */
@@ -97,6 +100,8 @@ export function sanitizeProfile(raw: unknown): ProfileState {
     frame: typeof v.frame === 'string' && TITLE_ID.test(v.frame) ? v.frame : '',
     frameKnown: idList(v.frameKnown),
     frameFresh: idList(v.frameFresh),
+    // 頭像只存夥伴 id；有沒有這隻由 chosenAvatarId 判斷
+    avatar: typeof v.avatar === 'string' && TITLE_ID.test(v.avatar) ? v.avatar : '',
   };
 }
 
