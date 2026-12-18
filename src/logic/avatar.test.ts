@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DOGS } from '../data/dogs';
+import { DOGS, factionOf } from '../data/dogs';
 import { createInitialState } from '../state/gameState';
 import {
   AVATAR_PAGE_SIZE,
   avatarChosenPage,
   avatarDog,
+  avatarFilterOf,
+  avatarFilterTabs,
   avatarPage,
   avatarPageCount,
   avatarViews,
@@ -107,6 +109,62 @@ describe('自選頭像', () => {
     const picked = avatarViews(setProfileAvatar(all, last.id));
     expect(avatarChosenPage(picked)).toBe(pages - 1);
     expect(avatarChosenPage(views)).toBe(0);
+  });
+});
+
+describe('換頭像的陣營篩選（T065）', () => {
+  const dogs = DOGS.filter((d) => factionOf(d) === 'dog').map((d) => d.id);
+  const cats = DOGS.filter((d) => factionOf(d) === 'cat').map((d) => d.id);
+
+  it('只有一個陣營的夥伴：沒有篩選那一排', () => {
+    expect(avatarFilterTabs(fresh())).toEqual([]);
+    expect(avatarFilterTabs({ owned: dogs })).toEqual([]);
+    expect(avatarFilterTabs({ owned: cats })).toEqual([]);
+    expect(avatarFilterTabs({ owned: [] })).toEqual([]);
+  });
+
+  it('兩個陣營都有：全部／汪國／喵國三顆，寫著各有幾隻', () => {
+    const owned = [...dogs.slice(0, 3), ...cats.slice(0, 2), 'nope', dogs[0]];
+    expect(avatarFilterTabs({ owned })).toEqual([
+      { id: 'all', label: '全部 5', count: 5 },
+      { id: 'dog', label: '汪國 3', count: 3 },
+      { id: 'cat', label: '喵國 2', count: 2 },
+    ]);
+  });
+
+  it('篩了只留那個陣營，第一格「跟著主頁」都在，順序不變', () => {
+    const s = { ...fresh(), owned: DOGS.map((d) => d.id) };
+    const all = avatarViews(s);
+    expect(avatarViews(s, 'all')).toEqual(all);
+    for (const f of ['dog', 'cat'] as const) {
+      const views = avatarViews(s, f);
+      expect(views[0]).toMatchObject({ id: '', name: '跟著主頁' });
+      expect(views.slice(1).every((v) => factionOf(v.dog) === f)).toBe(true);
+      expect(views.slice(1)).toEqual(all.slice(1).filter((v) => factionOf(v.dog) === f));
+    }
+    expect(avatarViews(s, 'dog').length + avatarViews(s, 'cat').length).toBe(all.length + 1);
+  });
+
+  it('用著的那隻被篩掉時沒有任何一格標著，翻到第一頁', () => {
+    const s = setProfileAvatar({ ...fresh(), owned: DOGS.map((d) => d.id) }, cats[0]);
+    const views = avatarViews(s, 'dog');
+    expect(views.some((v) => v.chosen)).toBe(false);
+    expect(avatarChosenPage(views)).toBe(0);
+    expect(
+      avatarViews(s, 'cat')
+        .filter((v) => v.chosen)
+        .map((v) => v.id),
+    ).toEqual([cats[0]]);
+  });
+
+  it('不能用的篩選當成全部', () => {
+    const both = { owned: [dogs[0], cats[0]] };
+    expect(avatarFilterOf(both, 'cat')).toBe('cat');
+    expect(avatarFilterOf(both, 'dog')).toBe('dog');
+    expect(avatarFilterOf(both, 'all')).toBe('all');
+    expect(avatarFilterOf(both, 'bird')).toBe('all');
+    expect(avatarFilterOf(both, undefined)).toBe('all');
+    expect(avatarFilterOf({ owned: dogs }, 'cat')).toBe('all');
   });
 });
 
