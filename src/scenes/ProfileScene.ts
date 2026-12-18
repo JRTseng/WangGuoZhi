@@ -3,8 +3,11 @@ import { COLORS } from '../config';
 import { FACTION_NAMES } from '../data/dogs';
 import {
   AVATAR_COLS,
+  type AvatarFilter,
   avatarChosenPage,
   avatarDog,
+  avatarFilterOf,
+  avatarFilterTabs,
   avatarPage,
   avatarPageCount,
   avatarViews,
@@ -51,6 +54,8 @@ import { makeTapArea } from './components/hitArea';
 const BAR = 56;
 const GOLD = 0xd99a1c;
 const RED = 0xe0452c;
+/** 篩選按鈕沒選到的顏色 */
+const TAB_IDLE = 0x9c8468;
 /** 一列幾格戰績 */
 const COLS = 4;
 
@@ -276,15 +281,18 @@ export class ProfileScene extends Phaser.Scene {
    * 選頭像的視窗（T064）：第一格「跟著主頁」，後面是自己有的夥伴；一頁 24 格，多的翻頁。
    * 沒給頁數就先翻到現在用的那一頁。
    */
-  private openAvatarPicker(page?: number): void {
+  private openAvatarPicker(page?: number, filter?: AvatarFilter): void {
     if (isTextPromptOpen()) return;
-    if (page === undefined) {
+    if (page === undefined && filter === undefined) {
       if (this.picker) return;
       playSfx('tap');
     }
     this.closePicker(false);
     const st = getState();
-    const views = avatarViews(st);
+    // 篩選只在這次打開有用：每次從名片打開都先看全部（T065）
+    const tabs = avatarFilterTabs(st);
+    const active = avatarFilterOf(st, filter);
+    const views = avatarViews(st, active);
     const pages = avatarPageCount(views.length);
     const shown = avatarPage(views, page ?? avatarChosenPage(views));
     const frame = shownFrame(st);
@@ -298,7 +306,9 @@ export class ProfileScene extends Phaser.Scene {
         this,
         box.x + 100,
         box.y + 18,
-        `夥伴 ${views.length - 1} 隻・頭像只是好看，主頁站著的夥伴不會跟著換`,
+        tabs.length > 0
+          ? `夥伴 ${views.length - 1} 隻・頭像只是好看，不影響攻防`
+          : `夥伴 ${views.length - 1} 隻・頭像只是好看，主頁站著的夥伴不會跟著換`,
         13,
         COLORS.inkSoft,
       ),
@@ -309,6 +319,30 @@ export class ProfileScene extends Phaser.Scene {
     makeTapArea(closeBtn, 44, 44);
     closeBtn.on('pointerup', () => this.closePicker());
     layer.add(closeBtn);
+
+    // 兩個陣營的夥伴都有才有篩選：關閉鈕左邊一排「全部／汪國／喵國」，換了回到第一頁
+    const tabW = 88;
+    const tabRects: Rect[] = tabs.map((_, i) => ({
+      x: close.x - 6 - (tabs.length - i) * (tabW + 6) + 6,
+      y: box.y + 4,
+      width: tabW,
+      height: 44,
+    }));
+    tabs.forEach((t, i) => {
+      const btn = new Button(
+        this,
+        tabRects[i],
+        t.label,
+        () => {
+          if (t.id === active) return;
+          playSfx('tap');
+          this.openAvatarPicker(0, t.id);
+        },
+        15,
+      );
+      if (t.id !== active) btn.setColor(TAB_IDLE);
+      layer.add(btn);
+    });
 
     const pad = 14;
     const gap = 6;
@@ -373,14 +407,14 @@ export class ProfileScene extends Phaser.Scene {
         this,
         prev,
         '上一頁',
-        () => this.openAvatarPicker(shown.page - 1),
+        () => this.openAvatarPicker(shown.page - 1, active),
         17,
       ).setEnabled(shown.page > 0);
       const nextBtn = new Button(
         this,
         next,
         '下一頁',
-        () => this.openAvatarPicker(shown.page + 1),
+        () => this.openAvatarPicker(shown.page + 1, active),
         17,
       ).setEnabled(shown.page < pages - 1);
       layer.add([prevBtn, nextBtn]);
@@ -396,6 +430,8 @@ export class ProfileScene extends Phaser.Scene {
         avatars: {
           close,
           total: views.length,
+          filter: active,
+          tabs: tabs.map((t, i) => ({ ...t, active: t.id === active, rect: tabRects[i] })),
           page: shown.page,
           pages,
           prev,

@@ -495,6 +495,8 @@ test('自選頭像：從自己有的夥伴挑一隻，名片與主頁帳號卡�
   // 新存檔：第一格跟著主頁，後面是自己有的夥伴，一頁就放完
   let a = await openAvatars(page);
   expect(a).toMatchObject({ total: owned.length + 1, page: 0, pages: 1, prev: null, next: null });
+  // 只有一個陣營的夥伴：沒有篩選那一排
+  expect(a).toMatchObject({ filter: 'all', tabs: [] });
   expect(a.cells).toHaveLength(owned.length + 1);
   expect(a.cells[0]).toMatchObject({ id: '', name: '跟著主頁', dogId: lobbyDog, chosen: true });
   expect(
@@ -610,6 +612,98 @@ test('自選頭像：夥伴多了分頁，翻頁挑得到後面的，再打開�
   a = await openAvatars(page);
   expect(a.page).toBe(pages - 1);
   expect(a.cells.filter((c) => c.chosen).map((c) => c.id)).toEqual([pick.id]);
+  await tap(page, a.close);
+  await expect.poll(async () => (await wgz(page)).profile!.avatars).toBeNull();
+});
+
+test('換頭像的陣營篩選：兩個陣營的夥伴都有才出現，篩了只剩那個陣營，翻頁照篩過的算', async ({
+  page,
+}) => {
+  await openLobby(page, '?fast=1');
+  const dogs = DOGS.filter((d) => (d.faction ?? 'dog') === 'dog').map((d) => d.id);
+  const cats = DOGS.filter((d) => d.faction === 'cat').map((d) => d.id);
+  const own = [...dogs, ...cats.slice(0, 7)];
+  await patchSave(page, { owned: own });
+  await openProfile(page);
+
+  let a = await openAvatars(page);
+  expect(a).toMatchObject({ filter: 'all', total: own.length + 1 });
+  expect(a.tabs.map((t) => [t.id, t.label, t.active])).toEqual([
+    ['all', `全部 ${own.length}`, true],
+    ['dog', `汪國 ${dogs.length}`, false],
+    ['cat', '喵國 7', false],
+  ]);
+  // 三顆都夠大、互相不疊、不壓到關閉鈕與下面的格子
+  const top = Math.min(...a.cells.map((c) => c.rect.y));
+  a.tabs.forEach((t, i) => {
+    expect(t.rect.width).toBeGreaterThanOrEqual(44);
+    expect(t.rect.height).toBeGreaterThanOrEqual(44);
+    expect(t.rect.y).toBeGreaterThanOrEqual(0);
+    expect(t.rect.y + t.rect.height).toBeLessThanOrEqual(top);
+    const right = i + 1 < a.tabs.length ? a.tabs[i + 1].rect.x : a.close.x;
+    expect(t.rect.x + t.rect.width).toBeLessThanOrEqual(right);
+  });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/avatar-filter-all.png` });
+
+  // 只看喵國：一頁放完，第一格「跟著主頁」還在
+  await tap(page, a.tabs[2].rect);
+  await expect.poll(async () => (await wgz(page)).profile!.avatars?.filter).toBe('cat');
+  await nextFrame(page);
+  a = (await wgz(page)).profile!.avatars!;
+  expect(a).toMatchObject({ total: 8, page: 0, pages: 1, prev: null, next: null });
+  expect(a.tabs.map((t) => t.active)).toEqual([false, false, true]);
+  expect(a.cells[0]).toMatchObject({ id: '', name: '跟著主頁' });
+  expect(
+    a.cells
+      .slice(1)
+      .map((c) => c.id)
+      .sort(),
+  ).toEqual(cats.slice(0, 7).sort());
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/avatar-filter-cat.png` });
+
+  // 再點同一顆不會動
+  await tap(page, a.tabs[2].rect);
+  await page.waitForTimeout(150);
+  expect((await wgz(page)).profile!.avatars!.filter).toBe('cat');
+
+  // 挑一隻貓當頭像
+  const pick = a.cells[a.cells.length - 1];
+  await tap(page, pick.rect);
+  await expect.poll(async () => (await wgz(page)).profile!.avatar).toBe(pick.id);
+  expect((await saved(page)).profile.avatar).toBe(pick.id);
+
+  // 再打開：回到「全部」，先翻到用著的那一頁
+  a = await openAvatars(page);
+  expect(a.filter).toBe('all');
+  expect(a.cells.filter((c) => c.chosen).map((c) => c.id)).toEqual([pick.id]);
+
+  // 只看汪國：用著的是貓，所以沒有一格標著；翻頁照篩過的算，翻頁後篩選還在
+  await tap(page, a.tabs[1].rect);
+  await expect.poll(async () => (await wgz(page)).profile!.avatars?.filter).toBe('dog');
+  await nextFrame(page);
+  a = (await wgz(page)).profile!.avatars!;
+  const pages = Math.ceil((dogs.length + 1) / 24);
+  expect(pages).toBeGreaterThan(1);
+  expect(a).toMatchObject({ total: dogs.length + 1, page: 0, pages });
+  expect(a.cells.some((c) => c.chosen)).toBe(false);
+  expect(a.cells.slice(1).every((c) => dogs.includes(c.id))).toBe(true);
+  await tap(page, a.next!);
+  await expect.poll(async () => (await wgz(page)).profile!.avatars?.page).toBe(1);
+  await nextFrame(page);
+  a = (await wgz(page)).profile!.avatars!;
+  expect(a.filter).toBe('dog');
+  expect(a.cells.every((c) => dogs.includes(c.id))).toBe(true);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/avatar-filter-dog-page2.png` });
+
+  // 回「全部」
+  await tap(page, a.tabs[0].rect);
+  await expect.poll(async () => (await wgz(page)).profile!.avatars?.filter).toBe('all');
+  await nextFrame(page);
+  a = (await wgz(page)).profile!.avatars!;
+  expect(a).toMatchObject({ total: own.length + 1, page: 0 });
   await tap(page, a.close);
   await expect.poll(async () => (await wgz(page)).profile!.avatars).toBeNull();
 });

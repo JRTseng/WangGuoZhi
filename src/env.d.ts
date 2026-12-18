@@ -348,6 +348,16 @@ interface WgzDebugState {
       close: WgzRect;
       /** 清單一共幾格（含第一格「跟著主頁」） */
       total: number;
+      /** 現在的陣營篩選（T065）；只有一個陣營的夥伴時一律是 all */
+      filter: 'all' | 'dog' | 'cat';
+      /** 篩選那一排；只有一個陣營的夥伴時是空陣列 */
+      tabs: {
+        id: 'all' | 'dog' | 'cat';
+        label: string;
+        count: number;
+        active: boolean;
+        rect: WgzRect;
+      }[];
       page: number;
       pages: number;
       /** 翻頁按鈕；只有一頁時是 null */
