@@ -343,6 +343,8 @@ interface WgzDebugState {
     avatarChosen: string;
     /** 「換頭像」按鈕 */
     avatarButton: WgzRect;
+    /** 存成圖片（T066）：標題列右邊的按鈕、存過幾次、最後一次的檔名、怎麼交出去的（share／download）、圖有幾個位元組 */
+    shot: { button: WgzRect; count: number; file: string; mode: string; bytes: number };
     /** 選頭像的視窗；沒開是 null */
     avatars: {
       close: WgzRect;

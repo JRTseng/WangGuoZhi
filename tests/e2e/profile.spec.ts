@@ -707,3 +707,60 @@ test('換頭像的陣營篩選：兩個陣營的夥伴都有才出現，篩了�
   await tap(page, a.close);
   await expect.poll(async () => (await wgz(page)).profile!.avatars).toBeNull();
 });
+
+test('名片存成圖片：按標題列右邊的按鈕下載一張 PNG，圖上沒有按鈕，存完畫面回到原樣', async ({
+  page,
+}) => {
+  await openLobby(page, '?fast=1');
+  await patchSave(page, { profile: { name: '阿明城主' }, lord: { level: 23, exp: 800 } });
+  await openProfile(page);
+
+  const p = (await wgz(page)).profile!;
+  const btn = p.shot.button;
+  expect(p.shot).toMatchObject({ count: 0, file: '' });
+  expect(btn.width).toBeGreaterThanOrEqual(44);
+  expect(btn.height).toBeGreaterThanOrEqual(44);
+  expect(btn.x + btn.width).toBeLessThanOrEqual(844);
+  expect(btn.y + btn.height).toBeLessThanOrEqual(56);
+  // 不壓到左邊的返回
+  const back = (await wgz(page)).backButton!;
+  expect(btn.x).toBeGreaterThan(back.x + back.width);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/shot-button.png` });
+
+  const [download] = await Promise.all([page.waitForEvent('download'), tap(page, btn)]);
+  const name = download.suggestedFilename();
+  expect(name).toMatch(/^wangguozhi-card-\d{8}-\d{4}\.png$/);
+  await download.saveAs(`${SHOTS}/shot-card.png`);
+  await expect.poll(async () => (await wgz(page)).profile!.shot.count).toBe(1);
+  const shot = (await wgz(page)).profile!.shot;
+  expect(shot).toMatchObject({ file: name, mode: 'download' });
+  expect(shot.bytes).toBeGreaterThan(5000);
+
+  // 下載到的真的是一張 PNG，大小是標題列以下整個畫面（測試固定 1 倍：844 x 334）
+  const fs = await import('node:fs');
+  const buf = fs.readFileSync(`${SHOTS}/shot-card.png`);
+  expect(buf.length).toBe(shot.bytes);
+  expect([...buf.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  expect(buf.readUInt32BE(16)).toBe(844);
+  expect(buf.readUInt32BE(20)).toBe(334);
+
+  // 存完畫面回到原樣：按鈕都還在、還能按
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/shot-saved.png` });
+  await tap(page, (await wgz(page)).profile!.avatarButton);
+  await page.waitForFunction(() => !!window.__WGZ__?.profile?.avatars);
+  // 視窗開著的時候按到「存成圖片」的位置只會把視窗關掉，不會存
+  await tap(page, btn);
+  await page.waitForFunction(() => !window.__WGZ__?.profile?.avatars);
+  await page.waitForTimeout(300);
+  expect((await wgz(page)).profile!.shot.count).toBe(1);
+
+  // 再存一次也可以
+  const [again] = await Promise.all([page.waitForEvent('download'), tap(page, btn)]);
+  expect(again.suggestedFilename()).toMatch(/^wangguozhi-card-/);
+  await expect.poll(async () => (await wgz(page)).profile!.shot.count).toBe(2);
+
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+});
