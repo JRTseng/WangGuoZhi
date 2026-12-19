@@ -34,6 +34,15 @@ import {
   setProfileName,
 } from '../logic/profile';
 import {
+  pngBytesFromDataUrl,
+  profileShotArea,
+  profileShotFileName,
+  profileShotFooter,
+  shotDelivery,
+} from '../logic/profileShot';
+import { renderScale } from '../logic/resolution';
+import { formatVersion } from '../logic/version';
+import {
   freshTitleIds,
   markTitlesSeen,
   setProfileTitle,
@@ -68,6 +77,18 @@ export class ProfileScene extends Phaser.Scene {
   private body!: Phaser.GameObjects.Container;
   /** 選稱號（T059）、選頭像框（T062）或選頭像（T064）的視窗；沒開是 null */
   private picker: Phaser.GameObjects.Container | null = null;
+  /** 正在截圖（T066）：這一格畫的是沒有按鈕的名片，截完才畫回來 */
+  private shooting = false;
+  /** 標題列右邊「存成圖片」的可點範圍 */
+  private shotBtn: Rect = { x: 0, y: 0, width: 0, height: 0 };
+  /** 存過幾次、最後一次的檔名與怎麼交出去的（測試看） */
+  private shot: { count: number; file: string; mode: string; bytes: number } = {
+    count: 0,
+    file: '',
+    mode: '',
+    bytes: 0,
+  };
+  private toast: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super('ProfileScene');
@@ -86,14 +107,29 @@ export class ProfileScene extends Phaser.Scene {
       },
       BAR,
     );
+    // 存成圖片（T066）：標題列右邊，把名片與戰績截成一張圖
+    this.shotBtn = { x: w - 4 - 112, y: 4, width: 112, height: BAR - 8 };
+    addText(this, this.shotBtn.x + this.shotBtn.width - 14, BAR / 2, '存成圖片', 19, COLORS.barText)
+      .setOrigin(1, 0.5)
+      .setDepth(50);
+    this.add
+      .zone(this.shotBtn.x, this.shotBtn.y, this.shotBtn.width, this.shotBtn.height)
+      .setOrigin(0, 0)
+      .setDepth(50)
+      .setInteractive({ cursor: 'pointer' })
+      .on('pointerup', () => this.saveShot());
     this.body = this.add.container(0, 0);
     this.picker = null;
+    this.shooting = false;
+    this.toast = null;
+    this.shot = { count: 0, file: '', mode: '', bytes: 0 };
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => closeTextPrompt());
     this.render();
     patchDebug({ backButton: back });
   }
 
-  private render(): void {
+  /** shot：畫給截圖用的名片（T066），不畫按鈕、紅點與「換框」小牌子，最下面改寫遊戲名字與日期 */
+  private render(shot = false): void {
     const { w, h } = viewOf(this);
     const st = getState();
     this.body.removeAll(true);
@@ -131,21 +167,25 @@ export class ProfileScene extends Phaser.Scene {
     drawAvatarFrame(g, cx, cy, R, frame);
     // 點頭像換頭像框（T062）；右下角一顆小牌子提醒可以點
     const frameBtn: Rect = { x: cx - R, y: cy - R, width: R * 2, height: R * 2 };
-    const tagW = 40;
-    g.fillStyle(0x8a5a1a, 1);
-    g.fillRoundedRect(cx + R - tagW + 12, cy + R - 14, tagW, 18, 9);
-    g.lineStyle(1.5, GOLD, 1);
-    g.strokeRoundedRect(cx + R - tagW + 12, cy + R - 14, tagW, 18, 9);
-    put(
-      addText(this, cx + R - tagW / 2 + 12, cy + R - 5, '換框', 12, '#fff6e8', true).setOrigin(0.5),
-    );
-    const avatar = put(this.add.container(frameBtn.x, frameBtn.y));
-    makeTapArea(avatar, frameBtn.width, frameBtn.height);
-    avatar.on('pointerup', () => this.openFramePicker());
-    // 有還沒看過的新頭像框（T063）：頭像右上角亮紅點，打開清單看過就收掉
     const frameDot = freshFrameIds(st).length > 0;
-    if (frameDot) {
-      put(this.add.circle(cx + R * 0.74, cy - R * 0.74, 7, RED).setStrokeStyle(2, 0xffffff));
+    if (!shot) {
+      const tagW = 40;
+      g.fillStyle(0x8a5a1a, 1);
+      g.fillRoundedRect(cx + R - tagW + 12, cy + R - 14, tagW, 18, 9);
+      g.lineStyle(1.5, GOLD, 1);
+      g.strokeRoundedRect(cx + R - tagW + 12, cy + R - 14, tagW, 18, 9);
+      put(
+        addText(this, cx + R - tagW / 2 + 12, cy + R - 5, '換框', 12, '#fff6e8', true).setOrigin(
+          0.5,
+        ),
+      );
+      const avatar = put(this.add.container(frameBtn.x, frameBtn.y));
+      makeTapArea(avatar, frameBtn.width, frameBtn.height);
+      avatar.on('pointerup', () => this.openFramePicker());
+      // 有還沒看過的新頭像框（T063）：頭像右上角亮紅點，打開清單看過就收掉
+      if (frameDot) {
+        put(this.add.circle(cx + R * 0.74, cy - R * 0.74, 7, RED).setStrokeStyle(2, 0xffffff));
+      }
     }
 
     let y = cy + R + 12;
@@ -201,29 +241,48 @@ export class ProfileScene extends Phaser.Scene {
     const renameBtn = btnAt(0);
     const titleBtn = btnAt(1);
     const avatarBtn = btnAt(2);
-    put(new Button(this, renameBtn, '改名字', () => this.rename(), 16));
-    put(new Button(this, titleBtn, '換稱號', () => this.openPicker(), 16));
-    // 換頭像（T064）：從自己有的夥伴裡挑一隻當頭像
-    put(new Button(this, avatarBtn, '換頭像', () => this.openAvatarPicker(), 16));
-    // 有還沒看過的新稱號：按鈕右上角亮紅點（T060），打開清單看過就收掉
     const titleDot = freshTitleIds(st).length > 0;
-    if (titleDot) {
+    if (shot) {
+      const now = Date.now();
+      const tz = new Date().getTimezoneOffset();
+      put(addText(this, cx, btnY + 6, '汪國志', 20, '#8a4a12', true).setOrigin(0.5, 0));
       put(
-        this.add
-          .circle(titleBtn.x + titleBtn.width - 3, titleBtn.y + 3, 7, RED)
-          .setStrokeStyle(2, 0xffffff),
+        addText(
+          this,
+          cx,
+          btnY + 34,
+          profileShotFooter(now, tz, formatVersion(__APP_VERSION__, __GIT_HASH__)).replace(
+            /^汪國志・/,
+            '',
+          ),
+          12,
+          COLORS.inkSoft,
+        ).setOrigin(0.5, 0),
+      );
+    } else {
+      put(new Button(this, renameBtn, '改名字', () => this.rename(), 16));
+      put(new Button(this, titleBtn, '換稱號', () => this.openPicker(), 16));
+      // 換頭像（T064）：從自己有的夥伴裡挑一隻當頭像
+      put(new Button(this, avatarBtn, '換頭像', () => this.openAvatarPicker(), 16));
+      // 有還沒看過的新稱號：按鈕右上角亮紅點（T060），打開清單看過就收掉
+      if (titleDot) {
+        put(
+          this.add
+            .circle(titleBtn.x + titleBtn.width - 3, titleBtn.y + 3, 7, RED)
+            .setStrokeStyle(2, 0xffffff),
+        );
+      }
+      put(
+        addText(
+          this,
+          cx,
+          card.y + card.height - 8,
+          chosenAvatarId(st) ? `頭像：${dog.name}` : `主頁夥伴：${dog.name}`,
+          12,
+          COLORS.inkSoft,
+        ).setOrigin(0.5, 1),
       );
     }
-    put(
-      addText(
-        this,
-        cx,
-        card.y + card.height - 8,
-        chosenAvatarId(st) ? `頭像：${dog.name}` : `主頁夥伴：${dog.name}`,
-        12,
-        COLORS.inkSoft,
-      ).setOrigin(0.5, 1),
-    );
 
     // ---- 右邊：十二格戰績 ----
     const stats = profileStats(st);
@@ -271,6 +330,7 @@ export class ProfileScene extends Phaser.Scene {
         avatarChosen: chosenAvatarId(st),
         avatarButton: avatarBtn,
         avatars: null,
+        shot: { button: this.shotBtn, ...this.shot },
         card,
         stats: stats.map((s, i) => ({ ...s, rect: tiles[i] })),
       },
@@ -702,6 +762,103 @@ export class ProfileScene extends Phaser.Scene {
           })),
         },
       },
+    });
+  }
+
+  /**
+   * 存成圖片（T066）：先把名片畫成沒有按鈕的樣子，等這一格畫完截下標題列以下的畫面，
+   * 再畫回原本的樣子，把圖交給玩家（手機開分享選單、其他直接下載）。
+   */
+  private saveShot(): void {
+    if (isTextPromptOpen() || this.picker || this.shooting) return;
+    playSfx('tap');
+    this.shooting = true;
+    this.toast?.destroy(true);
+    this.toast = null;
+    this.render(true);
+    const area = profileShotArea(viewOf(this), BAR, renderScale.value);
+    this.game.renderer.snapshotArea(
+      area.x,
+      area.y,
+      area.width,
+      area.height,
+      (snap) => {
+        if (!this.shooting || !this.scene.isActive()) return;
+        this.shooting = false;
+        this.render();
+        const bytes = pngBytesFromDataUrl(snap instanceof HTMLImageElement ? snap.src : null);
+        if (!bytes) {
+          this.say('這次沒有截成功，再按一次試試。');
+          return;
+        }
+        this.deliver(bytes);
+      },
+      'image/png',
+    );
+  }
+
+  /** 把截好的圖交給玩家 */
+  private deliver(bytes: Uint8Array): void {
+    const name = profileShotFileName(Date.now(), new Date().getTimezoneOffset());
+    const blob = new Blob([bytes as BlobPart], { type: 'image/png' });
+    const done = (mode: string, msg: string): void => {
+      this.shot = { count: this.shot.count + 1, file: name, mode, bytes: bytes.length };
+      if (!this.scene.isActive()) return;
+      const cur = window.__WGZ__?.profile;
+      if (cur) patchDebug({ profile: { ...cur, shot: { button: this.shotBtn, ...this.shot } } });
+      this.say(msg);
+    };
+    const download = (): void => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.style.display = 'none';
+      a.href = url;
+      a.download = name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      done('download', `名片已存成圖片「${name}」`);
+    };
+    let file: File | null;
+    try {
+      file = new File([blob], name, { type: 'image/png' });
+    } catch {
+      file = null;
+    }
+    const mode = shotDelivery({
+      canShareFiles: !!file && !!navigator.canShare?.({ files: [file] }),
+      coarsePointer: window.matchMedia?.('(pointer: coarse)').matches === true,
+    });
+    if (mode !== 'share' || !file) {
+      download();
+      return;
+    }
+    navigator
+      .share({ files: [file], title: '汪國志 城主名片' })
+      .then(() => done('share', '名片圖片已送出'))
+      .catch((err: unknown) => {
+        // 玩家自己關掉分享選單：什麼都不做；其他失敗改成直接下載
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        download();
+      });
+  }
+
+  /** 畫面下面跳一句話，過一下自己消失 */
+  private say(msg: string): void {
+    this.toast?.destroy(true);
+    const { w, h } = viewOf(this);
+    const text = addText(this, 0, 0, msg, 15, '#ffffff', true).setOrigin(0.5);
+    const bw = text.width + 32;
+    const bg = this.add.graphics();
+    bg.fillStyle(0x3a2a1a, 0.92);
+    bg.fillRoundedRect(-bw / 2, -18, bw, 36, 18);
+    const box = this.add.container(w / 2, h - 40, [bg, text]).setDepth(90);
+    this.toast = box;
+    this.time.delayedCall(2600, () => {
+      if (this.toast !== box) return;
+      box.destroy(true);
+      this.toast = null;
     });
   }
 
