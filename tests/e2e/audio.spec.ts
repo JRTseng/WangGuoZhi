@@ -165,3 +165,45 @@ test('T051 音量與頭目戰音樂：音樂、音效各有小／中／大，對
   await waitScene(page, 'CampaignScene');
   expect((await audio(page)).wanted).toBe('lobby');
 });
+
+test('T067「我的家」的音樂：進家裡換成〈小窩搖籃〉，屋內庭院都是這首，回主頁換回來，關掉音樂就不播', async ({
+  page,
+}) => {
+  await openLobby(page, '?fast=1&weather=clear');
+  expect((await audio(page)).wanted).toBe('lobby');
+  await tap(page, (await wgz(page)).lobby!.buttons.home);
+  await waitScene(page, 'HomeScene');
+  await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'home');
+  // 這台機器的瀏覽器能出聲的話，真的換成家裡那首
+  if ((await audio(page)).running) {
+    await page.waitForFunction(() => window.__WGZ__?.audio?.playing === 'home');
+  }
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: 'artifacts/screenshots/T067/home-music.png' });
+
+  // 換到庭院不換曲
+  await tap(page, (await wgz(page)).home!.buttons.area);
+  await page.waitForFunction(() => window.__WGZ__?.home?.area === 'yard');
+  expect((await audio(page)).wanted).toBe('home');
+
+  // 回主頁換回主頁那首
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+  await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'lobby');
+  if ((await audio(page)).running) {
+    await page.waitForFunction(() => window.__WGZ__?.audio?.playing === 'lobby');
+  }
+
+  // 設定把音樂關掉：進家裡也不播
+  await tap(page, (await wgz(page)).lobby!.buttons.account);
+  await page.waitForFunction(() => !!window.__WGZ__?.settings);
+  await tap(page, (await wgz(page)).settings!.rects.music, 0.2);
+  await page.waitForFunction(() => window.__WGZ__?.settings?.values.music === false);
+  await tap(page, (await wgz(page)).settings!.rects.close);
+  await page.waitForFunction(() => !window.__WGZ__?.settings);
+  await tap(page, (await wgz(page)).lobby!.buttons.home);
+  await waitScene(page, 'HomeScene');
+  await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'home');
+  await page.waitForTimeout(300);
+  expect((await audio(page)).playing).toBeNull();
+});

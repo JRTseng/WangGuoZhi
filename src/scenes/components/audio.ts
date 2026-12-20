@@ -389,6 +389,17 @@ function playNote(c: AudioContext, e: NoteEvent, at: number, dest: AudioNode): v
       noiseBurst(c, g2, 'lowpass', 500, 200, at, 0.05);
       break;
     }
+    case 'bell': {
+      // 音樂盒（T067）：叮一聲馬上到最大，尾音拖長；上面疊一個很快消掉的高泛音才有金屬片的感覺
+      const ring = Math.min(1.8, Math.max(0.7, e.dur * 1.6));
+      const g = envelope(c, dest, at, e.gain, 0.003, 0.003, ring);
+      osc(c, g, 'sine', e.freq, at, at + ring + 0.05);
+      const g2 = envelope(c, dest, at, e.gain * 0.3, 0.003, 0.003, ring * 0.35);
+      osc(c, g2, 'sine', e.freq * 3, at, at + ring * 0.35 + 0.05);
+      const g3 = envelope(c, dest, at, e.gain * 0.12, 0.002, 0.002, 0.12);
+      osc(c, g3, 'sine', e.freq * 5.4, at, at + 0.17);
+      break;
+    }
     case 'clack': {
       const g = envelope(c, dest, at, e.gain, 0.002, 0.002, 0.04);
       noiseBurst(c, g, 'bandpass', 2600, 2600, at, 0.04);

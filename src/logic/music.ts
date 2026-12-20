@@ -6,13 +6,13 @@
  * - 和弦用 `+` 連起來：`D3+F#3+A3:4`
  * - 拍數省略就是 1 拍；`|` 只是給人看的小節線，會被略過
  *
- * 三首曲子都是本專案原創，用五聲音階寫的短循環。
+ * 四首曲子都是本專案原創，用五聲音階寫的短循環。
  */
 
-export type TrackId = 'lobby' | 'battle' | 'boss';
+export type TrackId = 'lobby' | 'battle' | 'boss' | 'home';
 
-/** 音色：撥弦、笛、低音、墊底長音、大鼓、梆子 */
-export type VoiceId = 'pluck' | 'flute' | 'bass' | 'pad' | 'drum' | 'clack';
+/** 音色：撥弦、笛、低音、墊底長音、大鼓、梆子、音樂盒（T067） */
+export type VoiceId = 'pluck' | 'flute' | 'bass' | 'pad' | 'drum' | 'clack' | 'bell';
 
 export interface TrackPart {
   voice: VoiceId;
@@ -291,17 +291,77 @@ const BOSS: Track = {
   ],
 };
 
+/** 「我的家」的和弦：[低音根音, 後兩拍輕輕撥的兩個音, 墊底長音] */
+const HOME_CHORDS = {
+  G: ['G2', 'B3+D4', 'G3+D4'],
+  D: ['D3', 'A3+D4', 'D3+A3'],
+  Em: ['E2', 'G3+B3', 'E3+B3'],
+  C: ['C3', 'G3+E4', 'C3+G3'],
+} as const;
+
+/** 「我的家」十六個小節各用哪個和弦 */
+const HOME_BARS: readonly (keyof typeof HOME_CHORDS)[] = [
+  'G',
+  'G',
+  'D',
+  'Em',
+  'C',
+  'G',
+  'D',
+  'D',
+  'C',
+  'G',
+  'Em',
+  'D',
+  'G',
+  'C',
+  'D',
+  'G',
+];
+
+/** 把十六個小節各寫一次（一小節三拍） */
+const homeBars = (bar: (chord: (typeof HOME_CHORDS)[keyof typeof HOME_CHORDS]) => string) =>
+  HOME_BARS.map((c) => bar(HOME_CHORDS[c])).join(' | ');
+
+/**
+ * 「我的家」（T067）：〈小窩搖籃〉，G 宮五聲，三拍子，像音樂盒一樣叮叮咚咚；
+ * 第一拍低音、後兩拍輕輕撥，沒有鼓，比主頁那首安靜
+ */
+const HOME: Track = {
+  id: 'home',
+  name: '小窩搖籃',
+  bpm: 96,
+  beats: 48,
+  parts: [
+    {
+      voice: 'bell',
+      gain: 0.4,
+      score: `
+        B4 D5 E5 | D5:2 B4 | A4 B4 D5 | B4:3
+        G4 A4 B4 | D5:2 E5 | D5 B4 A4 | A4:3
+        E5 G5 E5 | D5:2 B4 | E5 D5 B4 | A4:3
+        B4 D5 E5 | G5:2 E5 | D5 B4 A4 | G4:3`,
+    },
+    { voice: 'pluck', gain: 0.2, score: homeBars(([, pair]) => `- ${pair} ${pair}`) },
+    { voice: 'bass', gain: 0.36, score: homeBars(([root]) => `${root}:2 -`) },
+    { voice: 'pad', gain: 0.16, score: homeBars(([, , hold]) => `${hold}:3`) },
+  ],
+};
+
 export const TRACKS: Readonly<Record<TrackId, Track>> = {
   lobby: LOBBY,
   battle: BATTLE,
   boss: BOSS,
+  home: HOME,
 };
 
 /**
- * 這個畫面播哪一首：戰鬥畫面播戰鬥曲，對手有頭目就換成頭目曲（T051），其他都播主頁那首；開機畫面不播
+ * 這個畫面播哪一首：戰鬥畫面播戰鬥曲，對手有頭目就換成頭目曲（T051），
+ * 「我的家」播自己那首（T067），其他都播主頁那首；開機畫面不播
  */
 export function musicForScene(sceneKey: string, bossBattle = false): TrackId | null {
   if (sceneKey === 'BootScene') return null;
+  if (sceneKey === 'HomeScene') return 'home';
   if (sceneKey !== 'BattleScene') return 'lobby';
   return bossBattle ? 'boss' : 'battle';
 }
