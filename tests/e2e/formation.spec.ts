@@ -17,8 +17,8 @@ const HOLD = 400;
 test('組隊畫面：3×3 九宮格，拖曳換位置、對調、從清單拖上去上陣，會存檔；自動編隊照定位排回去', async ({
   page,
 }) => {
-  // 流程長（拖曳、重新整理），CI 上超過預設的 60 秒
-  test.setTimeout(180_000);
+  // 流程長（拖曳、重新整理），CI 上超過預設的 60 秒；慢的機器連 180 秒都不夠（2026-12-20 PR #96 第一次檢查）
+  test.setTimeout(300_000);
   await openLobby(page, '?fast=1');
   await tap(page, (await wgz(page)).lobby!.buttons.team);
   await waitScene(page, 'TeamScene');

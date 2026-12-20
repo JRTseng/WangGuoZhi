@@ -48,7 +48,7 @@ describe('parseScore', () => {
   });
 });
 
-describe('三首曲子', () => {
+describe('四首曲子', () => {
   for (const track of Object.values(TRACKS)) {
     it(`〈${track.name}〉每個聲部都剛好 ${track.beats} 拍`, () => {
       for (const part of track.parts) {
@@ -74,12 +74,43 @@ describe('三首曲子', () => {
     expect(trackSeconds(TRACKS.lobby)).toBeCloseTo(45.71, 1);
     expect(trackSeconds(TRACKS.battle)).toBeCloseTo(25.6, 1);
     expect(trackSeconds(TRACKS.boss)).toBeCloseTo(29.09, 1);
+    expect(trackSeconds(TRACKS.home)).toBeCloseTo(30, 1);
   });
 
   it('和弦的音各自小聲一點', () => {
     const pad = trackEvents(TRACKS.lobby).filter((e) => e.voice === 'pad');
     const part = TRACKS.lobby.parts.find((p) => p.voice === 'pad')!;
     expect(pad[0].gain).toBeCloseTo(part.gain / Math.sqrt(3));
+  });
+});
+
+describe('〈小窩搖籃〉（T067）', () => {
+  const home = TRACKS.home;
+
+  it('三拍子、十六個小節，沒有鼓和梆子，比主頁那首安靜', () => {
+    expect(home.beats).toBe(48);
+    const voices = home.parts.map((p) => p.voice);
+    expect(voices).toContain('bell');
+    expect(voices).not.toContain('drum');
+    expect(voices).not.toContain('clack');
+  });
+
+  it('低音每個小節第一拍落一次，後兩拍輕輕撥', () => {
+    const beat = 60 / home.bpm;
+    const events = trackEvents(home);
+    const bass = events.filter((e) => e.voice === 'bass');
+    expect(bass).toHaveLength(16);
+    bass.forEach((e, i) => expect(e.t).toBeCloseTo(i * 3 * beat));
+    const pluck = events.filter((e) => e.voice === 'pluck');
+    expect(pluck).toHaveLength(16 * 2 * 2);
+    for (const e of pluck) expect((e.t / beat) % 3).toBeGreaterThan(0.5);
+  });
+
+  it('主旋律只用 G 宮五聲（G A B D E），最後回到 G', () => {
+    const part = home.parts.find((p) => p.voice === 'bell')!;
+    const names = part.score.split(/\s+/).filter((t) => t && t !== '|');
+    for (const n of names) expect(n).toMatch(/^[GABDE]\d(:[\d.]+)?$/);
+    expect(names[names.length - 1]).toBe('G4:3');
   });
 });
 
@@ -117,6 +148,11 @@ describe('musicForScene', () => {
     expect(musicForScene('BattleScene', false)).toBe('battle');
     expect(musicForScene('LobbyScene', true)).toBe('lobby');
     expect(musicForScene('BootScene', true)).toBeNull();
+  });
+
+  it('「我的家」播自己那首（T067）', () => {
+    expect(musicForScene('HomeScene')).toBe('home');
+    expect(musicForScene('HomeScene', true)).toBe('home');
   });
 
   it('戰鬥畫面播戰鬥曲，其他畫面播主頁那首，開機畫面不播', () => {

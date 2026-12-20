@@ -22,6 +22,8 @@ async function reloadWith(page: Page, patch: Record<string, unknown>) {
 }
 
 test('T024 新狗：六種定位各 8～9 隻，新 SSR 可以編隊、出征、放大絕招', async ({ page }) => {
+  // 慢的機器 120 秒不夠（2026-12-20 PR #96 第一次檢查）
+  test.setTimeout(240_000);
   // &battle=slow：戰鬥放慢，來得及截圖與按略過；&seed=3：固定同一場戰鬥
   await openLobby(page, '?fast=1&battle=slow&seed=3');
   await tap(page, (await wgz(page)).lobby!.buttons.team);
