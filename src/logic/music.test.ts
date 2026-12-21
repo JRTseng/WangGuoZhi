@@ -48,7 +48,7 @@ describe('parseScore', () => {
   });
 });
 
-describe('四首曲子', () => {
+describe('五首曲子', () => {
   for (const track of Object.values(TRACKS)) {
     it(`〈${track.name}〉每個聲部都剛好 ${track.beats} 拍`, () => {
       for (const part of track.parts) {
@@ -75,6 +75,7 @@ describe('四首曲子', () => {
     expect(trackSeconds(TRACKS.battle)).toBeCloseTo(25.6, 1);
     expect(trackSeconds(TRACKS.boss)).toBeCloseTo(29.09, 1);
     expect(trackSeconds(TRACKS.home)).toBeCloseTo(30, 1);
+    expect(trackSeconds(TRACKS.play)).toBeCloseTo(30.48, 1);
   });
 
   it('和弦的音各自小聲一點', () => {
@@ -111,6 +112,40 @@ describe('〈小窩搖籃〉（T067）', () => {
     const names = part.score.split(/\s+/).filter((t) => t && t !== '|');
     for (const n of names) expect(n).toMatch(/^[GABDE]\d(:[\d.]+)?$/);
     expect(names[names.length - 1]).toBe('G4:3');
+  });
+});
+
+describe('〈草地追追〉（T068）', () => {
+  const play = TRACKS.play;
+
+  it('四拍子、十六個小節，比戰鬥慢、比主頁快，沒有大鼓', () => {
+    expect(play.beats).toBe(64);
+    expect(play.bpm).toBeGreaterThan(TRACKS.lobby.bpm);
+    expect(play.bpm).toBeLessThan(TRACKS.boss.bpm);
+    const voices = play.parts.map((p) => p.voice);
+    expect(voices).toContain('clack');
+    expect(voices).not.toContain('drum');
+  });
+
+  it('低音每個小節第一拍都踩一下，伴奏撥在第二、四拍', () => {
+    const beat = 60 / play.bpm;
+    const events = trackEvents(play);
+    const bass = events.filter((e) => e.voice === 'bass');
+    expect(bass).toHaveLength(16 * 3);
+    for (let bar = 0; bar < 16; bar++) {
+      expect(bass.some((e) => Math.abs(e.t - bar * 4 * beat) < 1e-6)).toBe(true);
+    }
+    const comp = play.parts.filter((p) => p.voice === 'pluck')[1];
+    for (const n of parseScore(comp.score).filter((x) => x.freqs.length > 0)) {
+      expect(n.beat % 2).toBe(1);
+    }
+  });
+
+  it('主旋律只用 C 宮五聲（C D E G A），最後回到 C', () => {
+    const part = play.parts.find((p) => p.voice === 'pluck')!;
+    const names = part.score.split(/\s+/).filter((t) => t && t !== '|' && !t.startsWith('-'));
+    for (const n of names) expect(n).toMatch(/^[CDEGA]\d(:[\d.]+)?$/);
+    expect(names[names.length - 1]).toBe('C5');
   });
 });
 
@@ -153,6 +188,13 @@ describe('musicForScene', () => {
   it('「我的家」播自己那首（T067）', () => {
     expect(musicForScene('HomeScene')).toBe('home');
     expect(musicForScene('HomeScene', true)).toBe('home');
+  });
+
+  it('三個小遊戲播小遊戲那首（T068），訓練場本身還是主頁那首', () => {
+    expect(musicForScene('FrisbeeScene')).toBe('play');
+    expect(musicForScene('DigScene')).toBe('play');
+    expect(musicForScene('MatchScene', true)).toBe('play');
+    expect(musicForScene('TrainingScene')).toBe('lobby');
   });
 
   it('戰鬥畫面播戰鬥曲，其他畫面播主頁那首，開機畫面不播', () => {
