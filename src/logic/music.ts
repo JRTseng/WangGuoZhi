@@ -6,10 +6,10 @@
  * - 和弦用 `+` 連起來：`D3+F#3+A3:4`
  * - 拍數省略就是 1 拍；`|` 只是給人看的小節線，會被略過
  *
- * 四首曲子都是本專案原創，用五聲音階寫的短循環。
+ * 五首曲子都是本專案原創，用五聲音階寫的短循環。
  */
 
-export type TrackId = 'lobby' | 'battle' | 'boss' | 'home';
+export type TrackId = 'lobby' | 'battle' | 'boss' | 'home' | 'play';
 
 /** 音色：撥弦、笛、低音、墊底長音、大鼓、梆子、音樂盒（T067） */
 export type VoiceId = 'pluck' | 'flute' | 'bass' | 'pad' | 'drum' | 'clack' | 'bell';
@@ -348,20 +348,97 @@ const HOME: Track = {
   ],
 };
 
+/** 小遊戲的和弦：[低音根音, 低音五度, 第二、四拍輕輕撥的兩個音] */
+const PLAY_CHORDS = {
+  C: ['C3', 'G2', 'E4+G4'],
+  Am: ['A2', 'E3', 'C4+E4'],
+  G: ['G2', 'D3', 'B3+D4'],
+  F: ['F2', 'C3', 'A3+C4'],
+} as const;
+
+/** 小遊戲十六個小節各用哪個和弦 */
+const PLAY_BARS: readonly (keyof typeof PLAY_CHORDS)[] = [
+  'C',
+  'C',
+  'Am',
+  'G',
+  'C',
+  'Am',
+  'G',
+  'C',
+  'G',
+  'G',
+  'Am',
+  'G',
+  'C',
+  'Am',
+  'F',
+  'C',
+];
+
+/** 把十六個小節各寫一次（一小節四拍） */
+const playBars = (bar: (chord: (typeof PLAY_CHORDS)[keyof typeof PLAY_CHORDS]) => string) =>
+  PLAY_BARS.map((c) => bar(PLAY_CHORDS[c])).join(' | ');
+
+/**
+ * 小遊戲（T068）：〈草地追追〉，C 宮五聲，輕快的四拍子；撥弦主旋律蹦蹦跳跳，
+ * 低音一下一下踩、第二四拍輕輕撥，梆子打拍子，後半段疊音樂盒；沒有大鼓，不會像戰鬥那麼緊張
+ */
+const PLAY: Track = {
+  id: 'play',
+  name: '草地追追',
+  bpm: 126,
+  beats: 64,
+  parts: [
+    {
+      voice: 'pluck',
+      gain: 0.46,
+      score: `
+        E5:0.5 G5:0.5 E5:0.5 D5:0.5 C5 - | D5:0.5 E5:0.5 G5 E5 -
+        A5:0.5 G5:0.5 E5:0.5 G5:0.5 A5 G5 | E5:0.5 D5:0.5 E5:2 -
+        E5:0.5 G5:0.5 E5:0.5 D5:0.5 C5 - | D5:0.5 E5:0.5 G5 A5 -
+        G5:0.5 E5:0.5 D5:0.5 C5:0.5 D5 E5 | C5:2 -:2
+        G5 G5:0.5 A5:0.5 G5 E5 | D5 D5:0.5 E5:0.5 D5 C5
+        A4:0.5 C5:0.5 D5:0.5 E5:0.5 G5 E5 | D5:3 -
+        G5 G5:0.5 A5:0.5 C6 A5 | G5:0.5 E5:0.5 D5:0.5 E5:0.5 G5:2
+        A5:0.5 G5:0.5 E5:0.5 D5:0.5 C5:0.5 D5:0.5 E5:0.5 D5:0.5 | C5:2 C5 -`,
+    },
+    {
+      voice: 'bell',
+      gain: 0.14,
+      score: `-:32
+        G5:2 E5:2 | D5:2 -:2 | E5:2 G5:2 | D5:4
+        G5:2 C6:2 | G5:4 | E5:2 D5:2 | C5:4`,
+    },
+    { voice: 'pluck', gain: 0.16, score: playBars(([, , pair]) => `- ${pair} - ${pair}`) },
+    {
+      voice: 'bass',
+      gain: 0.38,
+      score: playBars(([root, fifth]) => `${root} -:0.5 ${root}:0.5 ${fifth} -`),
+    },
+    { voice: 'clack', gain: 0.12, score: rep('- x - x:0.5 x:0.5', 16) },
+  ],
+};
+
 export const TRACKS: Readonly<Record<TrackId, Track>> = {
   lobby: LOBBY,
   battle: BATTLE,
   boss: BOSS,
   home: HOME,
+  play: PLAY,
 };
+
+/** 三個每日小遊戲的畫面（T068）：接飛盤、聞聞挖寶、翻牌找夥伴 */
+const MINIGAME_SCENES: readonly string[] = ['FrisbeeScene', 'DigScene', 'MatchScene'];
 
 /**
  * 這個畫面播哪一首：戰鬥畫面播戰鬥曲，對手有頭目就換成頭目曲（T051），
- * 「我的家」播自己那首（T067），其他都播主頁那首；開機畫面不播
+ * 「我的家」播自己那首（T067），三個小遊戲播小遊戲那首（T068），其他都播主頁那首；開機畫面不播
  */
 export function musicForScene(sceneKey: string, bossBattle = false): TrackId | null {
   if (sceneKey === 'BootScene') return null;
   if (sceneKey === 'HomeScene') return 'home';
+  if (MINIGAME_SCENES.includes(sceneKey)) return 'play';
   if (sceneKey !== 'BattleScene') return 'lobby';
   return bossBattle ? 'boss' : 'battle';
 }

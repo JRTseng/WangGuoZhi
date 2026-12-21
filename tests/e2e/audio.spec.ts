@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { REGIONS } from '../../src/data/regions';
-import { openLobby, patchSave, startBattle, tap, waitScene, wgz } from './helpers';
+import { openLobby, openMinigame, patchSave, startBattle, tap, waitScene, wgz } from './helpers';
 
 const SHOTS = 'artifacts/screenshots/landscape';
 const audio = async (page: Parameters<typeof wgz>[0]) => (await wgz(page)).audio!;
@@ -206,4 +206,31 @@ test('T067「我的家」的音樂：進家裡換成〈小窩搖籃〉，屋內�
   await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'home');
   await page.waitForTimeout(300);
   expect((await audio(page)).playing).toBeNull();
+});
+
+test('T068 小遊戲的音樂：三個小遊戲都換成〈草地追追〉，回訓練場換回主頁那首', async ({ page }) => {
+  test.slow();
+  await openLobby(page, '?fast=1&weather=clear');
+  expect((await audio(page)).wanted).toBe('lobby');
+  await tap(page, (await wgz(page)).lobby!.buttons.train);
+  await waitScene(page, 'TrainingScene');
+  // 訓練場本身還是主頁那首
+  expect((await audio(page)).wanted).toBe('lobby');
+
+  for (const id of ['frisbee', 'dig', 'match'] as const) {
+    await openMinigame(page, id);
+    await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'play');
+    // 這台機器的瀏覽器能出聲的話，真的換成小遊戲那首
+    if ((await audio(page)).running) {
+      await page.waitForFunction(() => window.__WGZ__?.audio?.playing === 'play');
+    }
+    if (id === 'frisbee') {
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: 'artifacts/screenshots/T068/minigame-music.png' });
+    }
+    // 回訓練場換回主頁那首
+    await tap(page, (await wgz(page)).backButton!);
+    await waitScene(page, 'TrainingScene');
+    await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'lobby');
+  }
 });
