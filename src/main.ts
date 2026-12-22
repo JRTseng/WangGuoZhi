@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { COLORS } from './config';
 import { findStage } from './data/regions';
+import { towerFloorOf } from './data/tower';
 import { musicForScene } from './logic/music';
 import { shouldRotate, unrotatePoint } from './logic/orientation';
 import { renderScale } from './logic/resolution';
@@ -119,7 +120,15 @@ game.events.once(Phaser.Core.Events.READY, () => {
     s.events.on(Phaser.Scenes.Events.CREATE, () => {
       // 對手有頭目（章末頭目、登天塔、老鼠幫）就播頭目曲（T051）
       const ticket = s.scene.key === 'BattleScene' ? getState().pending : null;
-      setMusic(musicForScene(s.scene.key, !!(ticket && findStage(ticket.stageId)?.boss)));
+      // 從登天塔進來選隊伍，還是登天塔那首（T069）
+      const data = s.scene.settings.data as { stageId?: unknown } | undefined;
+      const towerTrip =
+        s.scene.key === 'ExpeditionScene' &&
+        typeof data?.stageId === 'string' &&
+        towerFloorOf(data.stageId) > 0;
+      setMusic(
+        musicForScene(s.scene.key, !!(ticket && findStage(ticket.stageId)?.boss), towerTrip),
+      );
       // 雨聲：主頁（T055）、「我的家」（T056）與出征路上（T057）自己會打開，其他畫面一律關掉
       if (!keepsAmbience(s.scene.key)) setAmbience(null);
     });
