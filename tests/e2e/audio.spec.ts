@@ -234,3 +234,42 @@ test('T068 小遊戲的音樂：三個小遊戲都換成〈草地追追〉，回
     await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'lobby');
   }
 });
+
+test('T069 登天塔的音樂：進塔與選隊伍換成〈登天謠〉，開打換頭目曲，回主頁換回來', async ({
+  page,
+}) => {
+  test.slow();
+  await openLobby(page, '?fast=1&weather=clear');
+  expect((await audio(page)).wanted).toBe('lobby');
+  // 還沒開放的登天塔也播這首
+  await tap(page, (await wgz(page)).lobby!.buttons.event);
+  await waitScene(page, 'TowerScene');
+  await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'tower');
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+  await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'lobby');
+
+  const s = await page.evaluate(() => JSON.parse(window.localStorage.getItem('wgz-save')!).state);
+  await patchSave(page, {
+    cleared: ['luoyepo-5', 'zhulindu-5', 'xuelingguan-5'],
+    settings: { ...s.settings, skipBattle: false },
+  });
+  await tap(page, (await wgz(page)).lobby!.buttons.event);
+  await waitScene(page, 'TowerScene');
+  await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'tower');
+  // 這台機器的瀏覽器能出聲的話，真的換成登天塔那首
+  if ((await audio(page)).running) {
+    await page.waitForFunction(() => window.__WGZ__?.audio?.playing === 'tower');
+  }
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: 'artifacts/screenshots/T069/tower-music.png' });
+
+  // 挑戰下一層：選隊伍時還是登天塔那首
+  await tap(page, (await wgz(page)).tower!.fight!);
+  await waitScene(page, 'ExpeditionScene');
+  expect((await audio(page)).wanted).toBe('tower');
+  // 開打：塔裡每一層都有頭目，換成頭目曲
+  await tap(page, (await wgz(page)).expeditionPanel!.confirmButton!);
+  await waitScene(page, 'BattleScene');
+  await page.waitForFunction(() => window.__WGZ__?.audio?.wanted === 'boss');
+});

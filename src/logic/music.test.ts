@@ -48,7 +48,7 @@ describe('parseScore', () => {
   });
 });
 
-describe('五首曲子', () => {
+describe('六首曲子', () => {
   for (const track of Object.values(TRACKS)) {
     it(`〈${track.name}〉每個聲部都剛好 ${track.beats} 拍`, () => {
       for (const part of track.parts) {
@@ -76,6 +76,7 @@ describe('五首曲子', () => {
     expect(trackSeconds(TRACKS.boss)).toBeCloseTo(29.09, 1);
     expect(trackSeconds(TRACKS.home)).toBeCloseTo(30, 1);
     expect(trackSeconds(TRACKS.play)).toBeCloseTo(30.48, 1);
+    expect(trackSeconds(TRACKS.tower)).toBeCloseTo(35.56, 1);
   });
 
   it('和弦的音各自小聲一點', () => {
@@ -149,6 +150,46 @@ describe('〈草地追追〉（T068）', () => {
   });
 });
 
+describe('〈登天謠〉（T069）', () => {
+  const tower = TRACKS.tower;
+
+  it('四拍子、十六個小節，比主頁快、比小遊戲慢，沒有大鼓', () => {
+    expect(tower.beats).toBe(64);
+    expect(tower.bpm).toBeGreaterThan(TRACKS.lobby.bpm);
+    expect(tower.bpm).toBeLessThan(TRACKS.play.bpm);
+    const voices = tower.parts.map((p) => p.voice);
+    expect(voices).toContain('flute');
+    expect(voices).not.toContain('drum');
+  });
+
+  it('每小節後兩拍撥弦由低往高爬四個音，低音每小節第一拍都踩', () => {
+    const beat = 60 / tower.bpm;
+    const events = trackEvents(tower);
+    const climb = events.filter((e) => e.voice === 'pluck');
+    expect(climb).toHaveLength(16 * 4);
+    for (let bar = 0; bar < 16; bar++) {
+      const four = climb.slice(bar * 4, bar * 4 + 4);
+      expect(four[0].t).toBeCloseTo((bar * 4 + 2) * beat);
+      for (let i = 1; i < 4; i++) expect(four[i].freq).toBeGreaterThan(four[i - 1].freq);
+    }
+    const bass = events.filter((e) => e.voice === 'bass');
+    for (let bar = 0; bar < 16; bar++) {
+      expect(bass.some((e) => Math.abs(e.t - bar * 4 * beat) < 1e-6)).toBe(true);
+    }
+  });
+
+  it('主旋律只用 D 羽五聲（D F G A C），最後停在 D，後半段比前半段高', () => {
+    const part = tower.parts.find((p) => p.voice === 'flute')!;
+    const names = part.score.split(/\s+/).filter((t) => t && t !== '|' && !t.startsWith('-'));
+    for (const n of names) expect(n).toMatch(/^[DFGAC]\d(:[\d.]+)?$/);
+    expect(names[names.length - 1]).toBe('D5:4');
+    const notes = parseScore(part.score).filter((n) => n.freqs.length > 0);
+    const top = (from: number, to: number) =>
+      Math.max(...notes.filter((n) => n.beat >= from && n.beat < to).map((n) => n.freqs[0]));
+    expect(top(32, 64)).toBeGreaterThan(top(0, 32));
+  });
+});
+
 describe('eventsBetween', () => {
   const ev = (t: number): NoteEvent => ({ t, dur: 0.1, freq: 440, voice: 'pluck', gain: 0.5 });
   const events = [ev(0), ev(1), ev(3)];
@@ -195,6 +236,14 @@ describe('musicForScene', () => {
     expect(musicForScene('DigScene')).toBe('play');
     expect(musicForScene('MatchScene', true)).toBe('play');
     expect(musicForScene('TrainingScene')).toBe('lobby');
+  });
+
+  it('登天塔與進塔前選隊伍播登天塔那首（T069），進塔打頭目換頭目曲', () => {
+    expect(musicForScene('TowerScene')).toBe('tower');
+    expect(musicForScene('ExpeditionScene', false, true)).toBe('tower');
+    expect(musicForScene('ExpeditionScene')).toBe('lobby');
+    expect(musicForScene('BattleScene', true, true)).toBe('boss');
+    expect(musicForScene('LobbyScene', false, true)).toBe('lobby');
   });
 
   it('戰鬥畫面播戰鬥曲，其他畫面播主頁那首，開機畫面不播', () => {

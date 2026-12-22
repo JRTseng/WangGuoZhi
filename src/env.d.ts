@@ -17,8 +17,8 @@ interface WgzDebugState {
   backButton?: WgzRect;
   /** 音樂與音效（T016）：想播哪首、實際在播哪首、有沒有操作過、播過幾個音效 */
   audio?: {
-    wanted: 'lobby' | 'battle' | 'boss' | 'home' | 'play' | null;
-    playing: 'lobby' | 'battle' | 'boss' | 'home' | 'play' | null;
+    wanted: 'lobby' | 'battle' | 'boss' | 'home' | 'play' | 'tower' | null;
+    playing: 'lobby' | 'battle' | 'boss' | 'home' | 'play' | 'tower' | null;
     /** 音樂與音效現在的音量倍數（T051）：中是 1 */
     musicGain: number;
     sfxGain: number;

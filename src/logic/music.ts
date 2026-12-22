@@ -6,10 +6,10 @@
  * - 和弦用 `+` 連起來：`D3+F#3+A3:4`
  * - 拍數省略就是 1 拍；`|` 只是給人看的小節線，會被略過
  *
- * 五首曲子都是本專案原創，用五聲音階寫的短循環。
+ * 六首曲子都是本專案原創，用五聲音階寫的短循環。
  */
 
-export type TrackId = 'lobby' | 'battle' | 'boss' | 'home' | 'play';
+export type TrackId = 'lobby' | 'battle' | 'boss' | 'home' | 'play' | 'tower';
 
 /** 音色：撥弦、笛、低音、墊底長音、大鼓、梆子、音樂盒（T067） */
 export type VoiceId = 'pluck' | 'flute' | 'bass' | 'pad' | 'drum' | 'clack' | 'bell';
@@ -420,12 +420,93 @@ const PLAY: Track = {
   ],
 };
 
+/** 登天塔的和弦：[低音根音, 低音五度, 後兩拍往上爬的四個音, 墊底長音] */
+const TOWER_CHORDS = {
+  Dm: ['D2', 'A2', 'D3 A3 D4 F4', 'D3+A3'],
+  F: ['F2', 'C3', 'F3 A3 C4 F4', 'F3+C4'],
+  C: ['C3', 'G2', 'C3 G3 C4 G4', 'C3+G3'],
+  G: ['G2', 'D3', 'G3 C4 D4 G4', 'G3+D4'],
+} as const;
+
+/** 登天塔十六個小節各用哪個和弦 */
+const TOWER_BARS: readonly (keyof typeof TOWER_CHORDS)[] = [
+  'Dm',
+  'Dm',
+  'F',
+  'C',
+  'Dm',
+  'F',
+  'G',
+  'Dm',
+  'F',
+  'C',
+  'Dm',
+  'G',
+  'F',
+  'G',
+  'C',
+  'Dm',
+];
+
+/** 把十六個小節各寫一次（一小節四拍） */
+const towerBars = (bar: (chord: (typeof TOWER_CHORDS)[keyof typeof TOWER_CHORDS]) => string) =>
+  TOWER_BARS.map((c) => bar(TOWER_CHORDS[c])).join(' | ');
+
+/**
+ * 登天塔（T069）：〈登天謠〉，D 羽五聲，中板四拍子；笛聲主旋律一句一句往上爬，
+ * 每小節後兩拍撥弦由低往高走一趟，像在爬樓梯；後半段高處疊音樂盒，像雲上的風鈴。
+ * 沒有大鼓，比頭目曲安靜，留給進塔打頭目時再換〈王者壓境〉
+ */
+const TOWER: Track = {
+  id: 'tower',
+  name: '登天謠',
+  bpm: 108,
+  beats: 64,
+  parts: [
+    {
+      voice: 'flute',
+      gain: 0.3,
+      score: `
+        D4 F4 G4 A4 | C5:2 A4:2 | F4 G4 A4 C5 | D5:2 C5 -
+        D4 F4 G4 A4 | C5 D5 F5:2 | G5:1.5 F5:0.5 D5 C5 | D5:3 -
+        F5 F5:0.5 G5:0.5 A5 F5 | G5:1.5 F5:0.5 D5 C5 | D5 C5 A4 C5 | D5:3 -
+        A4 C5 D5 F5 | G5 A5 C6:2 | A5:1.5 G5:0.5 F5 D5 | D5:4`,
+    },
+    {
+      voice: 'bell',
+      gain: 0.13,
+      score: `-:32
+        -:2 A5 C6 | -:2 G5 D6 | -:2 A5 D6 | -:4
+        -:2 C6 F6 | -:2 D6 G6 | -:2 C6 A5 | D6:4`,
+    },
+    {
+      voice: 'pluck',
+      gain: 0.2,
+      score: towerBars(
+        ([, , climb]) =>
+          `-:2 ${climb
+            .split(' ')
+            .map((n) => `${n}:0.5`)
+            .join(' ')}`,
+      ),
+    },
+    {
+      voice: 'bass',
+      gain: 0.38,
+      score: towerBars(([root, fifth]) => `${root}:1.5 ${root}:0.5 ${fifth} ${root}`),
+    },
+    { voice: 'pad', gain: 0.18, score: towerBars(([, , , hold]) => `${hold}:4`) },
+    { voice: 'clack', gain: 0.08, score: rep('-:3 x:0.5 x:0.5', 16) },
+  ],
+};
+
 export const TRACKS: Readonly<Record<TrackId, Track>> = {
   lobby: LOBBY,
   battle: BATTLE,
   boss: BOSS,
   home: HOME,
   play: PLAY,
+  tower: TOWER,
 };
 
 /** 三個每日小遊戲的畫面（T068）：接飛盤、聞聞挖寶、翻牌找夥伴 */
@@ -433,12 +514,19 @@ const MINIGAME_SCENES: readonly string[] = ['FrisbeeScene', 'DigScene', 'MatchSc
 
 /**
  * 這個畫面播哪一首：戰鬥畫面播戰鬥曲，對手有頭目就換成頭目曲（T051），
- * 「我的家」播自己那首（T067），三個小遊戲播小遊戲那首（T068），其他都播主頁那首；開機畫面不播
+ * 「我的家」播自己那首（T067），三個小遊戲播小遊戲那首（T068），
+ * 登天塔與進塔前選隊伍播登天塔那首（T069），其他都播主頁那首；開機畫面不播
  */
-export function musicForScene(sceneKey: string, bossBattle = false): TrackId | null {
+export function musicForScene(
+  sceneKey: string,
+  bossBattle = false,
+  towerTrip = false,
+): TrackId | null {
   if (sceneKey === 'BootScene') return null;
   if (sceneKey === 'HomeScene') return 'home';
   if (MINIGAME_SCENES.includes(sceneKey)) return 'play';
+  if (sceneKey === 'TowerScene') return 'tower';
+  if (sceneKey === 'ExpeditionScene' && towerTrip) return 'tower';
   if (sceneKey !== 'BattleScene') return 'lobby';
   return bossBattle ? 'boss' : 'battle';
 }
