@@ -462,6 +462,7 @@ export class ExpeditionScene extends Phaser.Scene {
         this.result.nextRect && plan ? { stageId: plan.stage.id, ...this.result.nextRect } : null,
       result: { ...record.reward, win: record.win, newDogId: record.newDogId },
       drop: record.dropGearId ?? null,
+      stageStars: record.stars ?? null,
       growth: record.gains,
       resources: { ...r.state.resources },
       stamina: { value: r.state.stamina.value, max: STAMINA_MAX },

@@ -873,6 +873,7 @@ export class BattleScene extends Phaser.Scene {
       nextButton: panel.nextRect && plan ? { stageId: plan.stage.id, ...panel.nextRect } : null,
       result: { ...rec.reward, win: rec.win, newDogId: rec.newDogId },
       drop: rec.dropGearId ?? null,
+      stageStars: rec.stars ?? null,
       growth: rec.gains,
       resources: { ...done.state.resources },
     });

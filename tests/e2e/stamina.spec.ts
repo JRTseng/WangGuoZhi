@@ -57,7 +57,7 @@ test('體力與每日次數：打 3 次用完次數、體力打完要等，骨�
   await openStage(page, 0);
   let s = await wgz(page);
   expect(s.stamina).toEqual({ value: 40, max: 100 });
-  expect(s.resources).toEqual({ food: 1200 + 360, bones: 65 });
+  expect(s.resources).toEqual({ food: 1200 + 360, bones: 80 }); // 含第一次過關三星 +15（T070）
   let e = s.expeditionPanel!;
   expect(e.runsLeft).toBe(0);
   expect(e.confirmButton!.enabled).toBe(false);
@@ -81,7 +81,7 @@ test('體力與每日次數：打 3 次用完次數、體力打完要等，骨�
   await tap(page, (await wgz(page)).shop!.cancel);
   await page.waitForFunction(() => !window.__WGZ__?.shop);
   s = await wgz(page);
-  expect(s.resources!.bones).toBe(50);
+  expect(s.resources!.bones).toBe(65);
   e = s.expeditionPanel!;
   expect(e).toMatchObject({ runsLeft: 1, buyButton: null });
   expect(e.confirmButton).toMatchObject({ label: '開戰！', enabled: true });
@@ -123,7 +123,7 @@ test('體力與每日次數：打 3 次用完次數、體力打完要等，骨�
   await tap(page, shop.cancel);
   await page.waitForFunction(() => !window.__WGZ__?.shop);
   s = await wgz(page);
-  expect(s.resources!.bones).toBe(24);
+  expect(s.resources!.bones).toBe(54);
   // 買的可以超過上限
   expect(s.stamina).toEqual({ value: 180, max: 100 });
   expect(s.expeditionPanel!.confirmButton).toMatchObject({ label: '開戰！', enabled: true });
@@ -161,7 +161,7 @@ test('自動出征：預設關，打開後自動打已通過的關卡，結果�
   s = await wgz(page);
   expect(s.scene).toBe('LobbyScene');
   expect(s.stamina!.value).toBe(40);
-  expect(s.resources).toEqual({ food: 1200 + 360, bones: 65 });
+  expect(s.resources).toEqual({ food: 1200 + 360, bones: 80 });
   expect(s.auto!.banner).not.toBeNull();
   for (const r of [s.auto!.banner!, s.auto!.toggle, s.status!]) {
     expect(r.x).toBeGreaterThanOrEqual(0);

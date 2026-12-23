@@ -108,7 +108,7 @@ test('出征地圖 → 選隊伍 → 開戰 → 戰鬥 → 劇情 → 下一關�
   await page.screenshot({ path: 'artifacts/screenshots/landscape/story.png' });
   for (let i = 0; i < story.total; i++) await tap(page, { x: 100, y: 300, width: 0, height: 0 });
   await waitScene(page, 'LobbyScene');
-  expect((await wgz(page)).resources).toEqual({ food: 1320, bones: 55 });
+  expect((await wgz(page)).resources).toEqual({ food: 1320, bones: 70 });
   // 測試模式體力 5 秒回 1 點，留一點誤差
   const stamina = (await wgz(page)).stamina!.value;
   expect(stamina).toBeGreaterThanOrEqual(80);

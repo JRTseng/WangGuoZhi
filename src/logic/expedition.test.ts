@@ -42,7 +42,7 @@ describe('runExpedition', () => {
     const { state, record } = run(s);
     expect(state.stamina.value).toBe(STAMINA_MAX - STAMINA_COST);
     expect(runsLeft(state, 'luoyepo-1', T0, TZ)).toBe(2);
-    expect(state.resources).toEqual({ food: 1200 + 120, bones: 50 + 5 });
+    expect(state.resources).toEqual({ food: 1200 + 120, bones: 50 + 5 + 15 }); // 三星 +15（T070）
     expect(state.cleared).toEqual(['luoyepo-1']);
     expect(state.nextExpeditionNo).toBe(2);
     expect(state.history).toEqual([record]);
