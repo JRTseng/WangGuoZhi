@@ -60,7 +60,7 @@ test('戰鬥畫面：速度 ×1～×4 切換並記住，略過直接到結算（
   await tap(page, (await wgz(page)).story!.skip!);
   await waitScene(page, 'LobbyScene');
   const s = await wgz(page);
-  expect(s.resources).toEqual({ food: 1320, bones: 55 });
+  expect(s.resources).toEqual({ food: 1320, bones: 70 });
   await tap(page, s.lobby!.buttons.account);
   await page.waitForFunction(() => !!window.__WGZ__?.settings);
   expect((await wgz(page)).settings!.values.battleSpeed).toBe(2);
@@ -106,7 +106,7 @@ test('設定打開「略過戰鬥畫面」：開戰直接顯示結算，不進�
   expect(s.scene).toBe('ExpeditionScene');
   expect(s.battle).toBeUndefined();
   expect(s.result).toEqual({ food: 120, bones: 5, win: true });
-  expect(s.resources).toEqual({ food: 1320, bones: 55 });
+  expect(s.resources).toEqual({ food: 1320, bones: 70 });
   await page.screenshot({ path: 'artifacts/screenshots/landscape/result-skip.png' });
 });
 

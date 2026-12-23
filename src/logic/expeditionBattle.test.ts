@@ -113,7 +113,7 @@ describe('出征與陣型（T023）', () => {
     const win = runExpedition(st, 'luoyepo-1', TEAM, NOW, { seed: 9 });
     if (!win.ok) throw new Error('應該可以出征');
     expect(win.record.win).toBe(true);
-    expect(resultNotes(st, win.state, win.record)).toContain('通過關卡！下一關已開放');
+    expect(resultNotes(st, win.state, win.record)).toContain('通過關卡！評價 ★★★・骨頭幣 +15');
     const lose = runExpedition(st, 'luoyepo-1', ['abai'], NOW, { seed: 9 });
     if (!lose.ok) throw new Error('應該可以出征');
     expect(lose.record.win).toBe(false);

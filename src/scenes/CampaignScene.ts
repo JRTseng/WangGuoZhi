@@ -26,6 +26,7 @@ import {
   viewOf,
 } from './ui';
 import { fieldWeatherSuffix } from '../logic/weather';
+import { chapterStars, starHint, starText, stageStars } from '../logic/stageStars';
 
 const BAR = 56;
 const NODE_R = 28;
@@ -141,7 +142,16 @@ export class CampaignScene extends Phaser.Scene {
       this.drawSegment(path, pts[i - 1], pts[i], done);
     }
 
-    const nodes = region.stages.map((s, i) => this.drawNode(s, pts[i], states[i], landscape));
+    const nodes = region.stages.map((s, i) =>
+      this.drawNode(s, pts[i], states[i], landscape, stageStars(st, s.id)),
+    );
+
+    // ---- 這一章的星星（T070） ----
+    const sum = chapterStars(st, region);
+    addText(this, w - 16, tabY + tabH + 12, `本章 ★ ${sum.got}／${sum.total}`, 15, '#8a5a12', true)
+      .setOrigin(1, 0)
+      .setBackgroundColor('#fffaf2cc')
+      .setPadding(8, 3, 8, 3);
 
     patchDebug({
       backButton: back,
@@ -175,7 +185,8 @@ export class CampaignScene extends Phaser.Scene {
     p: { x: number; y: number },
     state: NodeState,
     landscape: boolean,
-  ): { id: string; state: NodeState; boss: boolean } & Rect {
+    stars: number,
+  ): { id: string; state: NodeState; boss: boolean; stars: number } & Rect {
     const boss = !!s.boss;
     const r = boss ? (landscape ? BOSS_R * 0.75 : BOSS_R) : NODE_R;
     const c = this.add.container(p.x, p.y);
@@ -234,6 +245,14 @@ export class CampaignScene extends Phaser.Scene {
         .setBackgroundColor('#fffaf2cc')
         .setPadding(6, 2, 6, 2),
     );
+    // 關卡星星（T070）：通關的關卡在名字下面掛三顆星
+    if (state === 'cleared') {
+      c.add(
+        addText(this, 0, ly + (boss ? 26 : 23), starText(stars), 15, '#d98a00', true)
+          .setOrigin(0.5, 0)
+          .setStroke('#fffaf2', 3),
+      );
+    }
     const rect = { x: p.x - r, y: p.y - r, width: r * 2, height: r * 2 };
     const hit = this.add.zone(rect.x, rect.y, rect.width, rect.height).setOrigin(0, 0);
     hit.setInteractive({ cursor: 'pointer' }).on('pointerup', () => {
@@ -241,7 +260,7 @@ export class CampaignScene extends Phaser.Scene {
       if (state === 'locked') this.showToast('先通過前一關才能挑戰');
       else this.openStage(s);
     });
-    return { id: s.id, state, boss, ...rect };
+    return { id: s.id, state, boss, stars, ...rect };
   }
 
   private openStage(s: StageData): void {
@@ -272,7 +291,11 @@ export class CampaignScene extends Phaser.Scene {
       y += 24;
     }
     const stars = s.difficulty <= 7 ? '★'.repeat(s.difficulty) : `★×${s.difficulty}`;
-    layer.add(addText(this, left, y, s.name, 24, COLORS.ink, true));
+    const title = addText(this, left, y, s.name, 24, COLORS.ink, true);
+    layer.add(title);
+    // 關卡星星（T070）：名字右邊是拿過最好的評價，最下面一行寫怎麼拿三星
+    const best = stageStars(tick(), s.id);
+    layer.add(addText(this, left + title.width + 12, y + 4, starText(best), 20, '#d98a00', true));
     y += 38;
     layer.add(addText(this, left, y, `難度 ${stars}`, 16, '#b5651d', true));
     y += 30;
@@ -322,6 +345,8 @@ export class CampaignScene extends Phaser.Scene {
     );
     y += 28;
     layer.add(addText(this, left, y, `獎勵 ${rewardText(s.reward)}`, 16, COLORS.ink));
+    y += 26;
+    layer.add(addText(this, left, y, starHint(best), 13, best >= 3 ? '#d98a00' : COLORS.inkSoft));
 
     const go: Rect = {
       x: box.x + 22,
@@ -345,7 +370,13 @@ export class CampaignScene extends Phaser.Scene {
     patchDebug({
       map: {
         ...window.__WGZ__!.map!,
-        stagePanel: { stageId: s.id, go, teamMax: s.teamMax, enemies: s.enemies.length },
+        stagePanel: {
+          stageId: s.id,
+          go,
+          teamMax: s.teamMax,
+          enemies: s.enemies.length,
+          stars: best,
+        },
       },
     });
   }

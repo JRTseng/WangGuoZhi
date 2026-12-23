@@ -208,8 +208,8 @@ test('開戰到一半關掉遊戲：下次開啟時用自動放招算完，體�
   await page.reload();
   await waitScene(page, 'LobbyScene');
   const s = await wgz(page);
-  // 第 1 關的獎勵 120／5 已經入帳，體力扣了 20
-  expect(s.resources).toEqual({ food: 1320, bones: 55 });
+  // 第 1 關的獎勵 120／5 已經入帳，體力扣了 20，第一次過關三星再 +15（T070）
+  expect(s.resources).toEqual({ food: 1320, bones: 70 });
   expect(s.stamina!.value).toBe(80);
 });
 

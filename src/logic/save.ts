@@ -49,6 +49,7 @@ import { sanitizeTower } from './tower';
 import { findSnack } from './snacks';
 import { isTrainingSort } from './trainingSort';
 import { sanitizeWounds } from './wounds';
+import { sanitizeStageStars } from './stageStars';
 
 /**
  * 存檔與讀檔（T006）。全部是純函式：這裡只負責「狀態 ↔ 字串」，
@@ -207,6 +208,12 @@ function historyRecord(v: unknown): ExpeditionRecord | null {
       !isObj(l) ||
       ![l.exp, l.fromLevel, l.toLevel, l.food, l.bones].every((n) => isNum(n) && n >= 0)
     ) {
+      return null;
+    }
+  }
+  if (v.stars !== undefined) {
+    const t = v.stars;
+    if (!isObj(t) || ![t.stars, t.best, t.fresh, t.bones].every((n) => isNum(n) && n >= 0)) {
       return null;
     }
   }
@@ -455,6 +462,8 @@ export function sanitizeState(raw: unknown, now: number): GameState {
     gear,
     equipped,
     gearStars,
+    // 關卡星星（T070）
+    stageStars: sanitizeStageStars(raw.stageStars),
     wounds: sanitizeWounds(raw.wounds, isOwned, now),
     // 經驗零食：只留認得的種類、正整數
     snacks: countMap(raw.snacks, (id) => !!findSnack(id)),

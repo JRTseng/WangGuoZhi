@@ -548,6 +548,8 @@ interface WgzDebugState {
   } | null;
   /** 結算面板顯示的獎勵與勝負，沒開為 null */
   result?: { food: number; bones: number; win: boolean; newDogId?: string } | null;
+  /** 這一仗的關卡星星（T070）：這次幾顆、最好幾顆、多拿幾顆、送多少骨頭幣；沒有星星為 null */
+  stageStars?: { stars: number; best: number; fresh: number; bones: number } | null;
   /** 結算面板上的「下一關」按鈕與它會去的關卡；沒有按鈕為 null */
   nextButton?: (WgzRect & { stageId: string }) | null;
   /** 「下一關」旁邊的「自動」勾選框：有沒有勾、倒數剩幾秒（沒在倒數為 null） */
@@ -924,8 +926,20 @@ interface WgzDebugState {
   map?: {
     chapter: number;
     chapters: ({ id: string; unlocked: boolean } & WgzRect)[];
-    nodes: ({ id: string; state: 'locked' | 'open' | 'cleared'; boss: boolean } & WgzRect)[];
-    stagePanel: { stageId: string; go: WgzRect; teamMax: number; enemies: number } | null;
+    nodes: ({
+      id: string;
+      state: 'locked' | 'open' | 'cleared';
+      boss: boolean;
+      /** 關卡星星（T070） */
+      stars: number;
+    } & WgzRect)[];
+    stagePanel: {
+      stageId: string;
+      go: WgzRect;
+      teamMax: number;
+      enemies: number;
+      stars: number;
+    } | null;
     /** 地圖的天氣（T057） */
     weather: string;
   };

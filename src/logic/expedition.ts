@@ -49,6 +49,7 @@ import { countQuest } from './quests';
 import { addSnacks, snackDrop, snackLabel } from './snacks';
 import { runBlock, spendRun, type TimeOptions } from './stamina';
 import { markWounds } from './wounds';
+import { battleStars, recordStars, starNote } from './stageStars';
 
 /** 一支出征隊伍最多幾隻 */
 export const TEAM_SIZE = BATTLE_TEAM_MAX;
@@ -301,7 +302,8 @@ function settleBattle(
     seed: ticket.seed,
     ...(opts.ultTurns ? { ultTurns: [...opts.ultTurns] } : {}),
   };
-  const { win } = expeditionBattle(exp);
+  const fight = expeditionBattle(exp);
+  const { win } = fight;
   const reward = expeditionReward(exp, win);
   const growth = expeditionGrowth(state, exp, win);
   const floor = towerFloorOf(exp.stageId);
@@ -388,7 +390,18 @@ function settleBattle(
   // 好感度（T042）：一起出征的每一隻都加一點，升級的禮物直接入袋
   const bonded = battleBond(scored, exp.dogIds, win);
   if (bonded.ups.length > 0) record.bondUps = bonded.ups;
-  const next = bonded.state;
+  // 關卡星星（T070）：主線打贏照倒下幾位給星，新的星送骨頭幣
+  const starred = recordStars(bonded.state, exp.stageId, battleStars(win, fight.finalHp.team));
+  if (starred.gain) record.stars = starred.gain;
+  const next = starred.gain?.bones
+    ? {
+        ...starred.state,
+        resources: {
+          ...starred.state.resources,
+          bones: starred.state.resources.bones + starred.gain.bones,
+        },
+      }
+    : starred.state;
   // 新夥伴有專屬裝備的話一起送（T014）
   return { record, state: newDog ? grantExclusives(next) : next };
 }
@@ -477,7 +490,10 @@ export function resultNotes(
   } else if (!record.win) {
     notes.push('只帶回三成物資，關卡還沒通過');
     notes.push(wt('狗狗們掛彩了，休息一下就好（不影響能力）'));
-  } else if (!before.cleared.includes(record.stageId)) notes.push('通過關卡！下一關已開放');
+  } else if (!before.cleared.includes(record.stageId)) {
+    // 關卡星星（T070）：第一次過關和評價寫在同一行，結算面板才不會多一行
+    notes.push(record.stars ? `通過關卡！${starNote(record.stars)}` : '通過關卡！下一關已開放');
+  } else if (record.stars) notes.push(starNote(record.stars));
   const drop = findGear(record.dropGearId ?? '');
   if (drop) notes.push(dropNote(drop));
   if (record.dropSnack) {

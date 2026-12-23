@@ -68,6 +68,8 @@ export interface ExpeditionRecord {
   loot?: RatLoot[];
   /** 這一仗送的爬塔限定裝備 id（登天塔） */
   towerGearId?: string;
+  /** 這一仗的關卡星星（T070；主線打贏才有） */
+  stars?: { stars: number; best: number; fresh: number; bones: number };
   /** 這一仗幫陣營賺了幾分（T030） */
   warPoints?: number;
   id: string;
@@ -365,6 +367,8 @@ export interface GameState {
   equipped: Record<string, Partial<Record<GearSlot, string>>>;
   /** 裝備星等（T036）：每種裝備升到幾星，以裝備 id 為鍵，沒記的是 0 星（規則見 src/logic/gearStar.ts） */
   gearStars: Record<string, number>;
+  /** 關卡星星（T070）：主線每一關拿過最好幾顆星，以關卡 id 為鍵（規則見 src/logic/stageStars.ts） */
+  stageStars: Record<string, number>;
   /** 受傷外觀（T014）：哪些狗剛出征回來或掛彩、到什麼時候為止；純外觀（見 src/logic/wounds.ts） */
   wounds: Record<string, { until: number; level: 1 | 2 }>;
   /** 經驗零食：每種有幾個，以零食 id 為鍵（見 src/logic/snacks.ts） */
@@ -454,6 +458,7 @@ export function createInitialState(now: number = Date.now()): GameState {
     gear: {},
     equipped: {},
     gearStars: {},
+    stageStars: {},
     wounds: {},
     snacks: {},
     quests: {
