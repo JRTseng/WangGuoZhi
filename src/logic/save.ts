@@ -50,6 +50,7 @@ import { findSnack } from './snacks';
 import { isTrainingSort } from './trainingSort';
 import { sanitizeWounds } from './wounds';
 import { sanitizeStageStars } from './stageStars';
+import { sanitizeStarChests } from './starChest';
 
 /**
  * 存檔與讀檔（T006）。全部是純函式：這裡只負責「狀態 ↔ 字串」，
@@ -464,6 +465,8 @@ export function sanitizeState(raw: unknown, now: number): GameState {
     gearStars,
     // 關卡星星（T070）
     stageStars: sanitizeStageStars(raw.stageStars),
+    // 星星寶箱（T071）
+    starChests: sanitizeStarChests(raw.starChests),
     wounds: sanitizeWounds(raw.wounds, isOwned, now),
     // 經驗零食：只留認得的種類、正整數
     snacks: countMap(raw.snacks, (id) => !!findSnack(id)),

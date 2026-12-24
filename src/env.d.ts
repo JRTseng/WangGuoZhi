@@ -942,6 +942,8 @@ interface WgzDebugState {
     } | null;
     /** 地圖的天氣（T057） */
     weather: string;
+    /** 星星寶箱（T071）：右上角那顆按鈕 */
+    chest?: { label: string; claimable: number; claimed: number; toast: string } & WgzRect;
   };
 
   /** 出征選隊伍（ExpeditionScene） */
