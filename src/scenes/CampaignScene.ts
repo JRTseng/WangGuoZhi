@@ -12,7 +12,7 @@ import {
   type NodeState,
 } from '../logic/progress';
 import { STAMINA_COST, costText, limits, runsLeft, runsText, staminaText } from '../logic/stamina';
-import { tick, timeOptions } from '../state/store';
+import { getState, setState, tick, timeOptions } from '../state/store';
 import { drawDogHead } from './components/dogArt';
 import { makeTapArea } from './components/hitArea';
 import { Scenery } from './components/Scenery';
@@ -27,6 +27,14 @@ import {
 } from './ui';
 import { fieldWeatherSuffix } from '../logic/weather';
 import { chapterStars, starHint, starText, stageStars } from '../logic/stageStars';
+import {
+  chestRewardText,
+  claimStarChests,
+  starChestClaimable,
+  starChestHint,
+  starChestLabel,
+  starChests,
+} from '../logic/starChest';
 
 const BAR = 56;
 const NODE_R = 28;
@@ -113,6 +121,10 @@ export class CampaignScene extends Phaser.Scene {
           true,
         ).setOrigin(0.5),
       ]);
+      // 這一章有星星寶箱可以開（T071）：分頁右上角亮紅點
+      if (unlocked && !active && starChestClaimable(st, r) > 0) {
+        c.add(this.add.circle(tabW - 5, 5, 5, 0xe0452b).setStrokeStyle(1.5, 0xffffff));
+      }
       makeTapArea(c, tabW, tabH);
       c.on('pointerup', () => {
         if (this.modal) return;
@@ -146,16 +158,69 @@ export class CampaignScene extends Phaser.Scene {
       this.drawNode(s, pts[i], states[i], landscape, stageStars(st, s.id)),
     );
 
-    // ---- 這一章的星星（T070） ----
-    const sum = chapterStars(st, region);
-    addText(this, w - 16, tabY + tabH + 12, `本章 ★ ${sum.got}／${sum.total}`, 15, '#8a5a12', true)
+    // ---- 這一章的星星（T070）與星星寶箱（T071）：一顆按鈕，點了把能開的寶箱一次開完 ----
+    const chestBtn = addText(this, w - 16, tabY + tabH + 12, '', 15, '#8a5a12', true)
       .setOrigin(1, 0)
-      .setBackgroundColor('#fffaf2cc')
       .setPadding(8, 3, 8, 3);
+    const chestDebug = () => {
+      const now = tick();
+      const ready = starChestClaimable(now, region);
+      const sum = chapterStars(now, region);
+      chestBtn
+        .setText(`本章 ★ ${sum.got}／${sum.total}・${starChestLabel(now, region)}`)
+        .setColor(ready > 0 ? '#ffffff' : '#8a5a12')
+        .setBackgroundColor(ready > 0 ? '#d9622b' : '#fffaf2cc');
+      const b = chestBtn.getBounds();
+      return {
+        label: chestBtn.text,
+        claimable: ready,
+        claimed: starChests(now, region).filter((c) => c.claimed).length,
+        x: b.x,
+        y: b.y,
+        width: b.width,
+        height: b.height,
+      };
+    };
+    const chest0 = chestDebug();
+    const chestZone = this.add
+      .zone(w - 16, tabY + tabH + 2, Math.max(chest0.width, 200), 44)
+      .setOrigin(1, 0)
+      .setInteractive({ useHandCursor: true });
+    chestZone.on('pointerup', () => {
+      if (this.modal) return;
+      const r = claimStarChests(getState(), region);
+      let toast: string;
+      if (r.count > 0) {
+        setState(r.state);
+        toast = `打開星星寶箱 ×${r.count}：${chestRewardText(r.reward)}`;
+      } else {
+        toast = starChestHint(getState(), region);
+      }
+      this.showToast(toast);
+      patchDebug({
+        resources: { ...getState().resources },
+        map: { ...window.__WGZ__!.map!, chest: { ...chestDebug(), toast } },
+      });
+    });
+    if (chest0.claimable > 0) {
+      this.tweens.add({ targets: chestBtn, alpha: 0.6, duration: 600, yoyo: true, repeat: -1 });
+      chestZone.once('pointerup', () => {
+        this.tweens.killTweensOf(chestBtn);
+        chestBtn.setAlpha(1);
+      });
+    }
 
     patchDebug({
       backButton: back,
-      map: { chapter: this.chapter, chapters, nodes, stagePanel: null, weather },
+      resources: { ...st.resources },
+      map: {
+        chapter: this.chapter,
+        chapters,
+        nodes,
+        stagePanel: null,
+        weather,
+        chest: { ...chest0, toast: '' },
+      },
     });
   }
 

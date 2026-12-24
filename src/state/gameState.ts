@@ -369,6 +369,8 @@ export interface GameState {
   gearStars: Record<string, number>;
   /** 關卡星星（T070）：主線每一關拿過最好幾顆星，以關卡 id 為鍵（規則見 src/logic/stageStars.ts） */
   stageStars: Record<string, number>;
+  /** 星星寶箱（T071）：開過哪幾個，id 像 `luoyepo@5`（規則見 src/logic/starChest.ts） */
+  starChests: string[];
   /** 受傷外觀（T014）：哪些狗剛出征回來或掛彩、到什麼時候為止；純外觀（見 src/logic/wounds.ts） */
   wounds: Record<string, { until: number; level: 1 | 2 }>;
   /** 經驗零食：每種有幾個，以零食 id 為鍵（見 src/logic/snacks.ts） */
@@ -459,6 +461,7 @@ export function createInitialState(now: number = Date.now()): GameState {
     equipped: {},
     gearStars: {},
     stageStars: {},
+    starChests: [],
     wounds: {},
     snacks: {},
     quests: {
