@@ -320,6 +320,16 @@ export class DogSprite extends Phaser.GameObjects.Container {
     return this;
   }
 
+  /** 眨一下眼（T072 廣場）；睡著時眼睛本來就閉著，圖檔角色沒有閉眼圖，都不動 */
+  blink(ms: number): this {
+    if (this.current === 'sleep' || this.photo) return this;
+    this.lids.setVisible(true);
+    this.scene.time.delayedCall(ms, () => {
+      if (this.current !== 'sleep') this.lids.setVisible(false);
+    });
+    return this;
+  }
+
   get action(): DogAction {
     return this.current;
   }
