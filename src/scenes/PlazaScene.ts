@@ -10,6 +10,7 @@ import {
   PLAZA_ACTORS,
   PLAZA_DRAG_THRESHOLD,
   PLAZA_LAYERS,
+  PLAZA_MAX_PAN,
   PLAZA_PARALLAX,
   PLAZA_RECENTER_MS,
   WALK_REST_MAX_MS,
@@ -26,6 +27,7 @@ import {
   pickTarget,
   plazaButtons,
   plazaGround,
+  plazaWorld,
   startSpots,
   type PlazaActorData,
   type PlazaGround,
@@ -42,7 +44,13 @@ import {
   preloadPlazaArt,
   type PlazaFace,
 } from './components/plazaArt';
+import { renderScale } from '../logic/resolution';
+import { PLAZA3D_MAX_YAW, PLAZA3D_PITCH, Plaza3D } from './components/plaza3d';
 import { patchDebug, resetDebug, viewOf } from './ui';
+
+/** 3D 版：狗站在場景裡有幾個單位高（大殿的柱子約 3.2 單位） */
+const WORLD_DOG_HEIGHT = 2.1;
+const TEX_3D = 'plaza3d-canvas';
 
 /** 替身（程式畫的狗）站在最近的地方時的縮放 */
 const STANDIN_SCALE = 0.62;
@@ -54,7 +62,9 @@ type Mode = 'rest' | 'walk' | 'greet' | 'pose';
 interface Actor {
   data: PlazaActorData;
   index: number;
-  /** 腳底的位置（角色層的座標） */
+  /** 腳底在地面上的位置（規則用的座標，見 plazaGround） */
+  pos: { x: number; y: number };
+  /** 畫面上的位置與大小（2D 版等於 pos；3D 版是投影出來的） */
   root: Phaser.GameObjects.Container;
   /** 跳的時候只動這一層 */
   hopper: Phaser.GameObjects.Container;
@@ -62,6 +72,8 @@ interface Actor {
   image: Phaser.GameObjects.Image | null;
   /** 站在最近的地方時的寬高（版面點數） */
   size: { width: number; height: number };
+  /** 3D 版用：這隻狗原圖的高度（還沒乘 baseScale），用來換算成場景裡的大小 */
+  rawHeight: number;
   baseScale: number;
   mode: Mode;
   /** 休息還剩多久、下一次眨眼還剩多久 */
@@ -87,23 +99,41 @@ interface Actor {
  */
 export class PlazaScene extends Phaser.Scene {
   private w = 844;
+  private h = 390;
   private ground!: PlazaGround;
   private layers: { name: PlazaLayer; node: Phaser.GameObjects.Container; baseX: number }[] = [];
   private actorLayer!: Phaser.GameObjects.Container;
   private actors: Actor[] = [];
-  private buttons: { photo: Button; hide: Button; back: Button } | null = null;
-  private rects!: { photo: Rect; hide: Rect; back: Rect };
+  private buttons: { photo: Button; hide: Button; back: Button; mode: Button } | null = null;
+  private rects!: { photo: Rect; hide: Rect; back: Rect; mode: Rect };
   private hint: Phaser.GameObjects.Text | null = null;
   private pan = 0;
   private panTween: Phaser.Tweens.Tween | null = null;
-  private drag: { startX: number; startPan: number; moved: boolean } | null = null;
+  private drag: {
+    startX: number;
+    startY: number;
+    startPan: number;
+    startPitch: number;
+    moved: boolean;
+  } | null = null;
   private motion = true;
   private lineup = false;
   private uiHidden = false;
   private lastTick = 0;
+  /** 2D 插畫分層，或 3D 場景（T073 小樣） */
+  private mode: '2d' | '3d' = '2d';
+  private stage3d: Plaza3D | null = null;
+  private tex3d: Phaser.Textures.Texture | null = null;
+  private pitch: number = PLAZA3D_PITCH.base;
+  private startedAt = 0;
 
   constructor() {
     super('PlazaScene');
+  }
+
+  init(data?: { mode?: '2d' | '3d' }): void {
+    const fromUrl = new URLSearchParams(window.location.search).get('plaza') === '3d' ? '3d' : '2d';
+    this.mode = data?.mode ?? fromUrl;
   }
 
   preload(): void {
@@ -114,6 +144,7 @@ export class PlazaScene extends Phaser.Scene {
     resetDebug(this);
     const { w, h } = viewOf(this);
     this.w = w;
+    this.h = h;
     this.ground = plazaGround(w, h);
     this.layers = [];
     this.actors = [];
@@ -123,14 +154,21 @@ export class PlazaScene extends Phaser.Scene {
     this.lineup = false;
     this.uiHidden = false;
     this.lastTick = Date.now();
+    this.startedAt = this.lastTick / 1000;
     // 系統設定「減少動態效果」時不飄花瓣、不搖、不自己走；網址 ?motion=0 也可以關（測試用）
     const search = new URLSearchParams(window.location.search);
     this.motion =
       search.get('motion') !== '0' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true;
 
+    this.stage3d = null;
+    this.tex3d = null;
+    this.pitch = PLAZA3D_PITCH.base;
+    if (this.mode === '3d') this.start3d();
     for (const name of PLAZA_LAYERS) {
       const margin = layerMargin(name);
+      // 3D 版的場景是 three.js 畫的，這裡只留角色那一層
+      if (this.mode === '3d' && name !== 'actors') continue;
       if (name === 'actors') {
         this.actorLayer = this.add.container(0, 0);
         this.layers.push({ name, node: this.actorLayer, baseX: 0 });
@@ -150,6 +188,13 @@ export class PlazaScene extends Phaser.Scene {
     this.buttons = {
       back: new Button(this, this.rects.back, '‹ 返回', () => this.scene.start('LobbyScene'), 17),
       photo: new Button(this, this.rects.photo, '合照', () => this.toggleLineup(), 17),
+      mode: new Button(
+        this,
+        this.rects.mode,
+        this.mode === '3d' ? '看 2D 版' : '看 3D 版',
+        () => this.scene.restart({ mode: this.mode === '3d' ? '2d' : '3d' }),
+        17,
+      ),
       hide: new Button(this, this.rects.hide, '隱藏介面', () => this.setUiHidden(true), 17),
     };
     for (const b of Object.values(this.buttons)) b.setDepth(60);
@@ -171,28 +216,98 @@ export class PlazaScene extends Phaser.Scene {
         if (over.length > 0) return;
         this.panTween?.stop();
         this.panTween = null;
-        this.drag = { startX: p.worldX, startPan: this.pan, moved: false };
+        this.drag = {
+          startX: p.worldX,
+          startY: p.worldY,
+          startPan: this.pan,
+          startPitch: this.pitch,
+          moved: false,
+        };
       },
     );
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       const d = this.drag;
       if (!d || !p.isDown) return;
       const dx = p.worldX - d.startX;
-      if (Math.abs(dx) > PLAZA_DRAG_THRESHOLD) d.moved = true;
-      if (d.moved) this.setPan(clampPan(d.startPan + dx));
+      const dy = p.worldY - d.startY;
+      if (Math.hypot(dx, dy) > PLAZA_DRAG_THRESHOLD) d.moved = true;
+      if (!d.moved) return;
+      if (this.mode === '3d') {
+        // 3D 版：左右拖是繞著廣場轉，上下拖是把鏡頭抬高、放低；轉到底就停，放手不回正
+        this.pitch = Phaser.Math.Clamp(
+          d.startPitch + dy * 0.12,
+          PLAZA3D_PITCH.min,
+          PLAZA3D_PITCH.max,
+        );
+        this.setPan(Phaser.Math.Clamp(d.startPan + dx, -PLAZA_MAX_PAN, PLAZA_MAX_PAN));
+      } else {
+        this.setPan(clampPan(d.startPan + dx));
+      }
     });
     const release = (p: Phaser.Input.Pointer): void => {
       const d = this.drag;
       if (!d) return;
       this.drag = null;
-      if (d.moved) this.recenter();
-      else this.tapAt(p.worldX, p.worldY);
+      if (d.moved) {
+        if (this.mode !== '3d') this.recenter();
+      } else this.tapAt(p.worldX, p.worldY);
     };
     this.input.on('pointerup', release);
     this.input.on('pointerupoutside', release);
 
     this.setPan(0);
     this.report();
+  }
+
+  // ---- 3D 場景 ----
+
+  /** three.js 要先下載，場景蓋好才貼上來；這段時間先顯示一句話 */
+  private start3d(): void {
+    const loading = this.add
+      .text(this.w / 2, this.h / 2, '3D 場景準備中…', {
+        fontFamily: FONT_FAMILY,
+        fontSize: '18px',
+        color: COLORS.ink,
+      })
+      .setOrigin(0.5);
+    // 解析度至少 2 倍，免得手機上糊掉；自動化測試的機器沒有顯示卡，照畫面的倍數（預設 1 倍）
+    const ratio =
+      navigator.webdriver === true
+        ? renderScale.value
+        : Math.min(3, Math.max(2, renderScale.value));
+    let closed = false;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      closed = true;
+      this.stage3d?.dispose();
+      this.stage3d = null;
+      this.tex3d = null;
+      if (this.textures.exists(TEX_3D)) this.textures.remove(TEX_3D);
+    });
+    void Plaza3D.create(this.w, this.h, ratio)
+      .then((stage) => {
+        if (closed) {
+          stage.dispose();
+          return;
+        }
+        loading.destroy();
+        this.stage3d = stage;
+        stage.setView((-this.pan / PLAZA_MAX_PAN) * PLAZA3D_MAX_YAW, this.pitch);
+        stage.render(0);
+        if (this.textures.exists(TEX_3D)) this.textures.remove(TEX_3D);
+        // 不能用 addCanvas：那個要 2D 畫布，這張是 WebGL 畫布；直接當成貼圖來源，每一格重新上傳
+        const cw = stage.canvas.width;
+        const ch = stage.canvas.height;
+        const tex = this.textures.create(TEX_3D, stage.canvas, cw, ch);
+        if (!tex) throw new Error('貼圖建立失敗');
+        tex.add('__BASE', 0, 0, 0, cw, ch);
+        this.tex3d = tex;
+        this.add.image(0, 0, TEX_3D).setOrigin(0, 0).setDisplaySize(this.w, this.h).setDepth(-1);
+        for (const a of this.actors) this.fitScale(a);
+      })
+      .catch((err: unknown) => {
+        console.warn('[plaza3d]', err);
+        if (loading.active) loading.setText('這台裝置開不了 3D 場景，請按「看 2D 版」');
+      });
   }
 
   // ---- 角色 ----
@@ -205,6 +320,7 @@ export class PlazaScene extends Phaser.Scene {
     let image: Phaser.GameObjects.Image | null = null;
     let size: { width: number; height: number };
     let baseScale = 1;
+    let rawHeight: number;
     const art = PLAZA_ACTOR_ART[data.id];
     const key = actorTexture(data.id, 'idle');
     if (art && key && this.textures.exists(key)) {
@@ -213,6 +329,7 @@ export class PlazaScene extends Phaser.Scene {
       const s = art.height / image.height;
       image.setScale(s);
       size = { width: image.width * s, height: art.height };
+      rawHeight = art.height;
       root.add(this.add.ellipse(0, 0, size.width * 0.7, 16, 0x000000, 0.16));
       hopper.add(image);
       if (this.motion) {
@@ -239,17 +356,20 @@ export class PlazaScene extends Phaser.Scene {
         width: STANDIN_SIZE.width * baseScale,
         height: STANDIN_SIZE.height * baseScale,
       };
+      rawHeight = STANDIN_SIZE.height * STANDIN_SCALE;
     }
     root.add(hopper);
     this.actorLayer.add(root);
     const actor: Actor = {
       data,
       index,
+      pos: { x: at.x, y: at.y },
       root,
       hopper,
       sprite,
       image,
       size,
+      rawHeight,
       baseScale,
       mode: 'rest',
       restMs: 900 + index * 700,
@@ -268,10 +388,21 @@ export class PlazaScene extends Phaser.Scene {
     return actor;
   }
 
-  /** 走遠的時候縮小一點 */
+  /** 把狗放到畫面上：2D 版走遠縮小一點；3D 版照鏡頭投影 */
   private fitScale(a: Actor): void {
-    const s = a.baseScale * depthScale(this.ground, a.root.y);
-    a.root.setScale(s);
+    if (this.mode === '3d') {
+      const stage = this.stage3d;
+      // 場景還在載：先藏起來，免得狗浮在空白畫面上
+      a.root.setVisible(!!stage);
+      if (!stage) return;
+      const wpos = plazaWorld(this.ground, a.pos.x, a.pos.y);
+      const at = stage.project(wpos.x, wpos.z);
+      a.root.setPosition(at.x, at.y);
+      a.root.setScale((a.baseScale * at.unit * WORLD_DOG_HEIGHT) / a.rawHeight);
+      return;
+    }
+    a.root.setPosition(a.pos.x, a.pos.y);
+    a.root.setScale(a.baseScale * depthScale(this.ground, a.pos.y));
   }
 
   /** 替身是側身的，照走的方向轉身；插畫是正面站姿，不翻（翻了旗子、武器會左右顛倒） */
@@ -314,6 +445,7 @@ export class PlazaScene extends Phaser.Scene {
     }
     // 站在前面的先判斷
     const sorted = [...this.actors].sort((p, q) => q.root.y - p.root.y);
+    if (this.mode === '3d' && !this.stage3d) return;
     for (const a of sorted) {
       const r = this.actorRect(a);
       if (x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height) {
@@ -420,7 +552,7 @@ export class PlazaScene extends Phaser.Scene {
         this.turn(a, 1);
         this.setFace(a, 'smile');
         this.tweens.add({
-          targets: a.root,
+          targets: a.pos,
           x: spots[i].x,
           y: spots[i].y,
           duration: this.motion ? 700 : 0,
@@ -457,6 +589,11 @@ export class PlazaScene extends Phaser.Scene {
 
   private setPan(pan: number): void {
     this.pan = pan;
+    if (this.mode === '3d') {
+      // 手指往右拖，場景跟著往右轉（鏡頭往左繞）
+      this.stage3d?.setView((-pan / PLAZA_MAX_PAN) * PLAZA3D_MAX_YAW, this.pitch);
+      return;
+    }
     for (const l of this.layers) l.node.setX(l.baseX + pan * PLAZA_PARALLAX[l.name]);
   }
 
@@ -483,6 +620,10 @@ export class PlazaScene extends Phaser.Scene {
     // 用實際時間算，不用 Phaser 的遊戲時間：手機卡頓或掉幀時遊戲時間會變慢，
     // 招呼會停太久、狗也走不動。離開分頁回來時一次最多補半秒，免得狗瞬間移動。
     const now = Date.now();
+    if (this.stage3d && this.tex3d) {
+      this.stage3d.render(this.motion ? now / 1000 - this.startedAt : 0);
+      this.tex3d.source[0].update();
+    }
     const dt = Math.min(Math.max(0, now - this.lastTick), 500);
     this.lastTick = now;
     for (const a of this.actors) {
@@ -499,6 +640,7 @@ export class PlazaScene extends Phaser.Scene {
         }
       }
       if (this.motion) this.walk(a, dt);
+      if (this.mode === '3d') this.fitScale(a);
       if (a.bubble) this.placeBubble(a);
     }
     // 離鏡頭近的畫在前面
@@ -510,29 +652,31 @@ export class PlazaScene extends Phaser.Scene {
     if (a.mode === 'rest') {
       a.restMs -= dt;
       if (a.restMs > 0) return;
-      const to = pickTarget(this.ground, { x: a.root.x, y: a.root.y }, Math.random);
-      if (to.x === a.root.x && to.y === a.root.y) {
+      const to = pickTarget(this.ground, { x: a.pos.x, y: a.pos.y }, Math.random);
+      if (to.x === a.pos.x && to.y === a.pos.y) {
         a.restMs = WALK_REST_MIN_MS;
         return;
       }
       a.target = to;
       a.mode = 'walk';
-      this.turn(a, to.x >= a.root.x ? 1 : -1);
+      this.turn(a, to.x >= a.pos.x ? 1 : -1);
       return;
     }
     if (a.mode !== 'walk' || !a.target) return;
-    const dx = a.target.x - a.root.x;
-    const dy = a.target.y - a.root.y;
+    const dx = a.target.x - a.pos.x;
+    const dy = a.target.y - a.pos.y;
     const dist = Math.hypot(dx, dy);
     const step = (WALK_SPEED * dt) / 1000;
     if (dist <= step) {
-      a.root.setPosition(a.target.x, a.target.y);
+      a.pos.x = a.target.x;
+      a.pos.y = a.target.y;
       a.target = null;
       a.mode = 'rest';
       a.restMs = WALK_REST_MIN_MS + Math.random() * (WALK_REST_MAX_MS - WALK_REST_MIN_MS);
       a.hopper.setY(0);
     } else {
-      a.root.setPosition(a.root.x + (dx / dist) * step, a.root.y + (dy / dist) * step);
+      a.pos.x += (dx / dist) * step;
+      a.pos.y += (dy / dist) * step;
       // 走路時小小地一顛一顛
       a.hopper.setY(-Math.abs(Math.sin(Date.now() / 140 + a.index)) * 3);
     }
@@ -543,20 +687,25 @@ export class PlazaScene extends Phaser.Scene {
     patchDebug({
       plaza: {
         motion: this.motion,
+        mode: this.mode,
+        ready: this.mode === '2d' || !!this.stage3d,
+        view: this.stage3d?.view ?? null,
         pan: this.pan,
         dragging: !!this.drag?.moved,
         lineup: this.lineup,
         uiHidden: this.uiHidden,
         buttons: this.rects,
-        layers: PLAZA_LAYERS.filter((l) => l !== 'actors').map((l) => ({
-          name: l,
-          x: this.layers.find((v) => v.name === l)?.node.x ?? 0,
-          art: PLAZA_LAYER_ART[l] ? 'image' : 'standin',
-        })),
+        layers: this.layers
+          .filter((l) => l.name !== 'actors')
+          .map((l) => ({
+            name: l.name,
+            x: l.node.x,
+            art: PLAZA_LAYER_ART[l.name] ? ('image' as const) : ('standin' as const),
+          })),
         actors: this.actors.map((a) => ({
           id: a.data.id,
           rect: this.actorRect(a),
-          foot: { x: a.root.x, y: a.root.y },
+          foot: { x: a.pos.x, y: a.pos.y },
           scale: a.root.scaleX / a.baseScale,
           mode: a.mode,
           face: a.face,

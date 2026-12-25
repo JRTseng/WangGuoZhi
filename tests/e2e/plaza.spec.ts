@@ -127,3 +127,57 @@ test('T072 廣場：開著動態時狗會自己走動，而且不會走出地面
     expect(a.scale).toBeLessThanOrEqual(1.001);
   }
 });
+
+test('T073 3D 廣場：網址 ?plaza=3d 進得來，拖曳會轉視角，點狗一樣會打招呼，可以切回 2D 版', async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto('/?plaza=3d&motion=0');
+  await waitScene(page, 'PlazaScene');
+  await page.waitForFunction(() => window.__WGZ__?.plaza?.ready === true, undefined, {
+    timeout: 60000,
+  });
+  let p = await plaza(page);
+  expect(p.mode).toBe('3d');
+  expect(p.view!.yaw).toBeCloseTo(0);
+  for (const a of p.actors) {
+    expect(a.rect.x).toBeGreaterThanOrEqual(0);
+    expect(a.rect.x + a.rect.width).toBeLessThanOrEqual(844);
+    expect(a.rect.y + a.rect.height).toBeLessThanOrEqual(390);
+  }
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}/plaza-3d.png` });
+
+  await tap(page, p.actors[0].rect);
+  await page.waitForFunction(
+    () => window.__WGZ__?.plaza?.actors[0].line === '汪！我是大耳，一起結義吧！',
+  );
+
+  // 往左拖：鏡頭往右繞，放手以後停在那個角度（不回正）
+  const box = (await page.locator('canvas').boundingBox())!;
+  await page.mouse.move(box.x + 500, box.y + 150);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 420, box.y + 190, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForFunction(() => (window.__WGZ__?.plaza?.view?.yaw ?? 0) > 10);
+  p = await plaza(page);
+  expect(p.view!.yaw).toBeLessThanOrEqual(30);
+  expect(p.view!.pitch).toBeGreaterThan(13);
+  // 狗跟著場景一起轉：都還在畫面裡
+  for (const a of p.actors) {
+    expect(a.rect.x + a.rect.width).toBeGreaterThan(0);
+    expect(a.rect.x).toBeLessThan(844);
+  }
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/plaza-3d-turned.png` });
+
+  await tap(page, p.buttons.mode);
+  await page.waitForFunction(() => window.__WGZ__?.plaza?.mode === '2d');
+  expect((await plaza(page)).layers.length).toBe(5);
+  await tap(page, (await plaza(page)).buttons.mode);
+  await page.waitForFunction(
+    () => window.__WGZ__?.plaza?.mode === '3d' && window.__WGZ__.plaza.ready === true,
+    undefined,
+    { timeout: 60000 },
+  );
+});
