@@ -34,6 +34,29 @@ interface WgzDebugState {
   /** 存檔狀態（T006）：這次是新遊戲／讀檔成功／壞檔重置，以及最後一次存檔有沒有成功 */
   save?: { load: 'new' | 'ok' | 'reset'; saveOk: boolean };
 
+  /** Q 版廣場（T072） */
+  plaza?: {
+    /** 有沒有開動態（系統設定減少動態效果、或網址 ?motion=0 時是 false） */
+    motion: boolean;
+    pan: number;
+    dragging: boolean;
+    lineup: boolean;
+    uiHidden: boolean;
+    buttons: { photo: WgzRect; hide: WgzRect; back: WgzRect };
+    layers: { name: string; x: number; art: 'image' | 'standin' }[];
+    actors: {
+      id: string;
+      rect: WgzRect;
+      foot: { x: number; y: number };
+      scale: number;
+      mode: 'rest' | 'walk' | 'greet' | 'pose';
+      face: 'idle' | 'blink' | 'smile' | 'greet';
+      art: 'image' | 'standin';
+      line: string | null;
+      bubble: WgzRect | null;
+    }[];
+  };
+
   /** 主頁 */
   lobby?: {
     dogId: string;

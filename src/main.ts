@@ -21,6 +21,7 @@ import { QuestScene } from './scenes/QuestScene';
 import { SigninScene } from './scenes/SigninScene';
 import { CodexScene } from './scenes/CodexScene';
 import { MallScene } from './scenes/MallScene';
+import { PlazaScene } from './scenes/PlazaScene';
 import { MailScene } from './scenes/MailScene';
 import { FactionScene } from './scenes/FactionScene';
 import { TowerScene } from './scenes/TowerScene';
@@ -107,6 +108,7 @@ const game = new Phaser.Game({
     ExpeditionScene,
     BattleScene,
     StoryScene,
+    PlazaScene,
   ],
 });
 

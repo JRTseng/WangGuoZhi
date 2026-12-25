@@ -58,6 +58,11 @@ export class BootScene extends Phaser.Scene {
 
     // 載入畫面停一下再進主畫面；網址加 ?stay=boot 可停在這裡（截圖用）
     const stay = new URLSearchParams(window.location.search).get('stay') === 'boot';
-    if (!stay) this.time.delayedCall(BOOT_HOLD_MS, () => this.scene.start('LobbyScene'));
+    // 網址加 ?plaza=1 直接進 Q 版廣場（T072；放在遊戲哪裡還沒定，先只能從網址進）
+    const first =
+      new URLSearchParams(window.location.search).get('plaza') === '1'
+        ? 'PlazaScene'
+        : 'LobbyScene';
+    if (!stay) this.time.delayedCall(BOOT_HOLD_MS, () => this.scene.start(first));
   }
 }
