@@ -26,7 +26,29 @@
 1. 大耳基準圖（正面站姿、平常表情）2～4 張候選
 2. 廣場定調圖 2 張候選
 
-## 共用風格（每張角色圖都加在前面）
+## 畫風定案：照「藍爵」那隻貓（Jimmy 2026-12-25）
+Jimmy 指定用他之前產的喵國「藍爵」（`src/assets/photo/lanjue-body.webp`，Uni Dream 產）當畫風參考。
+那張圖是 Jimmy 自己的圖，可以直接當參考圖（風格參考）丟給產圖工具。它的特徵：
+- 約兩頭身，頭非常大非常圓，身體矮胖，手腳短短的
+- 柔和的立體感上色（像噴槍或 3D 公仔），沒有明顯的黑色描線
+- 又大又亮的眼睛，眼裡有高光；表情簡單
+- 衣服簡單：一件上衣加金邊、一個金色配件；保留動物的身體與腳，不穿鞋
+
+所以下面交接文件原本的「共用風格」（描線、賽璐璐上色、細緻盔甲）改用這一段：
+
+```text
+Original cute chibi mascot character, anthropomorphic dog, full body, front view, standing on two legs, about 2 heads tall, very large round head, short chubby body, short limbs, small paws, big glossy eyes with highlights. Soft smooth 3D-like airbrushed shading, rounded forms, no harsh outlines, gentle rim light, bright even studio lighting. Simple ancient Chinese inspired costume with gold trim, one signature accessory, bare animal paws, original design. Single character, centered, whole body visible including ears, tail and feet. Solid flat magenta background #FF00FF, no cast shadow, no text, no logo, no watermark.
+```
+
+大耳（藍爵畫風版，服裝簡化成一眼認得出來的幾樣）：
+
+```text
+Shiba Inu with orange and cream fur, upright ears slightly larger than usual, curled tail, cream cheeks and belly, warm gentle smile. Jade green short tunic with gold trim, short orange-red cape, a small green pennant with a paw print on his back. Friendly team leader, relaxed standing pose, arms at his sides.
+```
+
+其餘四隻等大耳定案後，照同樣方式把下面的服裝簡化。
+
+## 交接文件原本的共用風格（描線版，備用）
 ```text
 Original chibi game character, anthropomorphic dog warrior, full body, front view, standing on two legs, about 2.3 heads tall, very large head, short limbs, big glossy expressive eyes. High-quality anime mobile game illustration, clean line art, soft cel shading, rich hand-painted fabric patterns and gold trim, bright daylight from upper left, crisp details. Ancient Chinese Three Kingdoms inspired fantasy costume, original design. Single character, centered, whole body visible including ears, feet and equipment. Solid flat magenta background #FF00FF, no cast shadow, no text, no logo, no watermark.
 ```
