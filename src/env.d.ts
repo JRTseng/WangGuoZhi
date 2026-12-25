@@ -966,7 +966,19 @@ interface WgzDebugState {
       teamMax: number;
       enemies: number;
       stars: number;
+      /** 三星掃蕩（T074）：掃蕩按鈕，還不能掃蕩是 null */
+      sweep: WgzRect | null;
     } | null;
+    /** 三星掃蕩（T074）：合計面板；掃蕩不了時是哪個原因 */
+    sweepSummary?: {
+      stageId: string;
+      runs: number;
+      wins: number;
+      food: number;
+      bones: number;
+      lines: string[];
+    } & WgzRect;
+    sweepError?: string;
     /** 地圖的天氣（T057） */
     weather: string;
     /** 星星寶箱（T071）：右上角那顆按鈕 */

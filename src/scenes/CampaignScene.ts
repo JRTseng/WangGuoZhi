@@ -35,6 +35,15 @@ import {
   starChestLabel,
   starChests,
 } from '../logic/starChest';
+import {
+  canSweep,
+  sweepErrorText,
+  sweepLabel,
+  sweepLines,
+  sweepStage,
+  type SweepSummary,
+} from '../logic/sweep';
+import { playSfx } from './components/audio';
 
 const BAR = 56;
 const NODE_R = 28;
@@ -413,10 +422,14 @@ export class CampaignScene extends Phaser.Scene {
     y += 26;
     layer.add(addText(this, left, y, starHint(best), 13, best >= 3 ? '#d98a00' : COLORS.inkSoft));
 
+    // 三星掃蕩（T074）：拿過三星的關卡，開戰按鈕右邊多一顆「掃蕩」
+    const sweepable = canSweep(st, s.id);
+    const full = box.width - 44;
+    const sweepW = sweepable ? Math.round(full * 0.34) : 0;
     const go: Rect = {
       x: box.x + 22,
       y: box.y + box.height - 70,
-      width: box.width - 44,
+      width: sweepable ? full - sweepW - 10 : full,
       height: 52,
     };
     const c = this.add.container(go.x, go.y);
@@ -431,6 +444,29 @@ export class CampaignScene extends Phaser.Scene {
     c.on('pointerup', () =>
       this.scene.start('ExpeditionScene', { stageId: s.id, chapter: this.chapter }),
     );
+    let sweep: Rect | null = null;
+    if (sweepable) {
+      sweep = { x: go.x + go.width + 10, y: go.y, width: sweepW, height: go.height };
+      const sc = this.add.container(sweep.x, sweep.y);
+      const sg = this.add.graphics();
+      sg.fillStyle(0xd98a00, 1);
+      sg.fillRoundedRect(0, 0, sweep.width, sweep.height, 16);
+      sc.add([
+        sg,
+        addText(
+          this,
+          sweep.width / 2,
+          sweep.height / 2,
+          sweepLabel(),
+          20,
+          '#ffffff',
+          true,
+        ).setOrigin(0.5),
+      ]);
+      makeTapArea(sc, sweep.width, sweep.height);
+      sc.on('pointerup', () => this.runSweep(s, close));
+      layer.add(sc);
+    }
     layer.add(c);
     patchDebug({
       map: {
@@ -441,6 +477,71 @@ export class CampaignScene extends Phaser.Scene {
           teamMax: s.teamMax,
           enemies: s.enemies.length,
           stars: best,
+          sweep,
+        },
+      },
+    });
+  }
+
+  /** 三星掃蕩（T074）：連打幾場不進戰鬥畫面，打完跳合計；打不了就跳一句原因 */
+  private runSweep(s: StageData, closePanel: () => void): void {
+    const r = sweepStage(tick(), s.id, Date.now(), timeOptions());
+    if (!r.ok) {
+      this.showToast(sweepErrorText(r.error));
+      patchDebug({ map: { ...window.__WGZ__!.map!, sweepError: r.error } });
+      return;
+    }
+    setState(r.state);
+    closePanel();
+    playSfx('levelup');
+    this.openSweepSummary(s, r.summary);
+  }
+
+  private openSweepSummary(s: StageData, sum: SweepSummary): void {
+    const lines = sweepLines(sum);
+    const close = () => {
+      // 體力、資源、今日次數都變了：整張地圖重畫
+      this.scene.restart({ chapter: this.chapter });
+    };
+    const { layer, box } = openModal(
+      this,
+      { width: 460, height: 118 + lines.length * 27 },
+      close,
+      0xd98a00,
+    );
+    this.modal = layer;
+    const cx = box.x + box.width / 2;
+    let y = box.y + 30;
+    layer.add(addText(this, cx, y, `掃蕩「${s.name}」`, 22, COLORS.ink, true).setOrigin(0.5));
+    y += 36;
+    for (const l of lines) {
+      layer.add(
+        addText(this, cx, y, l.text, 16, l.strong ? COLORS.ink : COLORS.inkSoft, l.strong)
+          .setOrigin(0.5)
+          .setWordWrapWidth(box.width - 36, true),
+      );
+      y += 27;
+    }
+    layer.add(
+      addText(this, cx, box.y + box.height - 20, '點一下關閉', 14, COLORS.inkSoft).setOrigin(0.5),
+    );
+    const hit = this.add.zone(box.x, box.y, box.width, box.height).setOrigin(0, 0).setInteractive();
+    hit.on('pointerup', close);
+    layer.add(hit);
+    const st = getState();
+    patchDebug({
+      resources: { ...st.resources },
+      map: {
+        ...window.__WGZ__!.map!,
+        stagePanel: null,
+        sweepSummary: {
+          stageId: sum.stageId,
+          runs: sum.runs,
+          wins: sum.wins,
+          food: sum.reward.food,
+          bones: sum.reward.bones,
+          lines: lines.map((l) => l.text),
+          ...box,
         },
       },
     });
