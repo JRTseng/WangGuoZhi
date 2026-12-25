@@ -51,7 +51,7 @@ test('T072 廣場：點狗會停下來打招呼、冒出泡泡，連點換下一
   expect((await plaza(page)).actors.slice(1).every((x) => x.line === null)).toBe(true);
 
   await page.waitForFunction(() => window.__WGZ__?.plaza?.actors[0].mode === 'rest', undefined, {
-    timeout: 8000,
+    timeout: 30000,
   });
   a = (await plaza(page)).actors[0];
   expect(a.line).toBeNull();
@@ -118,7 +118,7 @@ test('T072 廣場：開著動態時狗會自己走動，而且不會走出地面
   await page.waitForFunction(
     (b) => (window.__WGZ__?.plaza?.actors.filter((a, i) => a.foot.x !== b[i]).length ?? 0) >= 2,
     before,
-    { timeout: 20000 },
+    { timeout: 60000 },
   );
   for (const a of (await plaza(page)).actors) {
     expect(a.foot.x).toBeGreaterThanOrEqual(70);

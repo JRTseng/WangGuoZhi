@@ -70,7 +70,8 @@ interface Actor {
   target: { x: number; y: number } | null;
   face: PlazaFace;
   lineIndex: number;
-  greetTimer: Phaser.Time.TimerEvent | null;
+  /** 打招呼到什麼時候結束（實際時間，毫秒）；0 是沒有在打招呼 */
+  greetUntil: number;
   hop: Phaser.Tweens.Tween | null;
   bubble: Phaser.GameObjects.Container | null;
   bubbleBg: Phaser.GameObjects.Graphics | null;
@@ -99,6 +100,7 @@ export class PlazaScene extends Phaser.Scene {
   private motion = true;
   private lineup = false;
   private uiHidden = false;
+  private lastTick = 0;
 
   constructor() {
     super('PlazaScene');
@@ -120,6 +122,7 @@ export class PlazaScene extends Phaser.Scene {
     this.drag = null;
     this.lineup = false;
     this.uiHidden = false;
+    this.lastTick = Date.now();
     // 系統設定「減少動態效果」時不飄花瓣、不搖、不自己走；網址 ?motion=0 也可以關（測試用）
     const search = new URLSearchParams(window.location.search);
     this.motion =
@@ -254,7 +257,7 @@ export class PlazaScene extends Phaser.Scene {
       target: null,
       face: 'idle',
       lineIndex: -1,
-      greetTimer: null,
+      greetUntil: 0,
       hop: null,
       bubble: null,
       bubbleBg: null,
@@ -323,7 +326,6 @@ export class PlazaScene extends Phaser.Scene {
   /** 點一下：停下來、換招呼的樣子、跳一下、說一句；連點就換下一句，不會疊在一起 */
   private greet(a: Actor): void {
     playSfx('tap');
-    a.greetTimer?.remove();
     a.hop?.stop();
     a.hopper.setY(0);
     a.target = null;
@@ -338,17 +340,19 @@ export class PlazaScene extends Phaser.Scene {
       yoyo: true,
       ease: 'Quad.easeOut',
     });
-    a.greetTimer = this.time.delayedCall(GREET_MS, () => {
-      a.greetTimer = null;
-      this.hideBubble(a);
-      if (this.lineup) {
-        this.setFace(a, 'smile');
-        return;
-      }
-      this.setFace(a, 'idle');
-      a.mode = 'rest';
-      a.restMs = 600;
-    });
+    a.greetUntil = Date.now() + GREET_MS;
+  }
+
+  private endGreet(a: Actor): void {
+    a.greetUntil = 0;
+    this.hideBubble(a);
+    if (this.lineup) {
+      this.setFace(a, 'smile');
+      return;
+    }
+    this.setFace(a, 'idle');
+    a.mode = 'rest';
+    a.restMs = 600;
   }
 
   private showBubble(a: Actor, text: string): void {
@@ -409,8 +413,7 @@ export class PlazaScene extends Phaser.Scene {
       this.recenter();
       const spots = photoSpots(this.ground, this.actors.length);
       this.actors.forEach((a, i) => {
-        a.greetTimer?.remove();
-        a.greetTimer = null;
+        a.greetUntil = 0;
         this.hideBubble(a);
         a.mode = 'pose';
         a.target = null;
@@ -428,7 +431,7 @@ export class PlazaScene extends Phaser.Scene {
       });
     } else {
       this.actors.forEach((a, i) => {
-        if (a.greetTimer) return;
+        if (a.greetUntil) return;
         this.setFace(a, 'idle');
         a.mode = 'rest';
         a.restMs = 500 + i * 400;
@@ -476,9 +479,14 @@ export class PlazaScene extends Phaser.Scene {
 
   // ---- 每一格 ----
 
-  override update(_time: number, delta: number): void {
-    const dt = Math.min(delta, 100);
+  override update(): void {
+    // 用實際時間算，不用 Phaser 的遊戲時間：手機卡頓或掉幀時遊戲時間會變慢，
+    // 招呼會停太久、狗也走不動。離開分頁回來時一次最多補半秒，免得狗瞬間移動。
+    const now = Date.now();
+    const dt = Math.min(Math.max(0, now - this.lastTick), 500);
+    this.lastTick = now;
     for (const a of this.actors) {
+      if (a.greetUntil && now >= a.greetUntil) this.endGreet(a);
       // 眨眼：2 到 5 秒一次；打招呼和合照的時候不眨（表情圖是另一張）
       if (this.motion && a.face === 'idle') {
         a.blinkMs -= dt;
@@ -526,7 +534,7 @@ export class PlazaScene extends Phaser.Scene {
     } else {
       a.root.setPosition(a.root.x + (dx / dist) * step, a.root.y + (dy / dist) * step);
       // 走路時小小地一顛一顛
-      a.hopper.setY(-Math.abs(Math.sin(this.time.now / 140 + a.index)) * 3);
+      a.hopper.setY(-Math.abs(Math.sin(Date.now() / 140 + a.index)) * 3);
     }
     this.fitScale(a);
   }
