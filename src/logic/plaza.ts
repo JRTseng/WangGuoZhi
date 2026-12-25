@@ -212,13 +212,30 @@ export function bubbleRect(
 }
 
 /** 介面按鈕的位置：右上角兩顆（合照、隱藏介面），左上角返回 */
-export function plazaButtons(w: number): { photo: Rect; hide: Rect; back: Rect } {
+export function plazaButtons(w: number): { photo: Rect; hide: Rect; back: Rect; mode: Rect } {
   const bw = 92;
   const bh = 44;
+  const hide = { x: w - 12 - bw - 12, y: 10, width: bw + 12, height: bh };
+  const photo = { x: hide.x - 8 - bw, y: 10, width: bw, height: bh };
   return {
     back: { x: 12, y: 10, width: 84, height: bh },
-    hide: { x: w - 12 - bw - 12, y: 10, width: bw + 12, height: bh },
-    photo: { x: w - 12 - bw - 12 - 8 - bw, y: 10, width: bw, height: bh },
+    hide,
+    photo,
+    // 2D 插畫版與 3D 場景版互相切換（T073 小樣，比較用）
+    mode: { x: photo.x - 8 - bw - 8, y: 10, width: bw + 8, height: bh },
+  };
+}
+
+/**
+ * 3D 版（T073）：地面上的位置換成 3D 場景的座標。
+ * 場景以噴泉為中心（0, 0），x 往右、z 往鏡頭；噴泉半徑約 2.4，大殿在 z = -11。
+ * 狗能走的範圍對到噴泉前面 z 2.9 到 6.8、左右各約 7 個單位。
+ */
+export function plazaWorld(g: PlazaGround, x: number, y: number): { x: number; z: number } {
+  const { area } = g;
+  return {
+    x: ((x - (area.x + area.width / 2)) / (area.width / 2)) * 7.4,
+    z: 2.9 + ((y - area.y) / area.height) * 3.9,
   };
 }
 

@@ -42,7 +42,11 @@ interface WgzDebugState {
     dragging: boolean;
     lineup: boolean;
     uiHidden: boolean;
-    buttons: { photo: WgzRect; hide: WgzRect; back: WgzRect };
+    /** 2D 插畫分層或 3D 場景（T073）；3D 場景要下載 three.js，蓋好了 ready 才是 true */
+    mode: '2d' | '3d';
+    ready: boolean;
+    view: { yaw: number; pitch: number } | null;
+    buttons: { photo: WgzRect; hide: WgzRect; back: WgzRect; mode: WgzRect };
     layers: { name: string; x: number; art: 'image' | 'standin' }[];
     actors: {
       id: string;

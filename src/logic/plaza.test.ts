@@ -23,6 +23,7 @@ import {
   pickTarget,
   plazaButtons,
   plazaGround,
+  plazaWorld,
   startSpots,
 } from './plaza';
 
@@ -142,9 +143,9 @@ describe('Q 版廣場：泡泡與按鈕', () => {
     expect(bubbleRect(100, 10, 200, 54, 844).rect.y).toBeGreaterThanOrEqual(8);
   });
 
-  it('三顆按鈕都在畫面裡、不互相重疊、至少 44 高', () => {
+  it('四顆按鈕都在畫面裡、不互相重疊、至少 44 高', () => {
     const b = plazaButtons(W);
-    const all = [b.back, b.photo, b.hide];
+    const all = [b.back, b.mode, b.photo, b.hide];
     for (const r of all) {
       expect(rectInside(r, { x: 0, y: 0, width: W, height: H })).toBe(true);
       expect(r.height).toBeGreaterThanOrEqual(44);
@@ -152,5 +153,18 @@ describe('Q 版廣場：泡泡與按鈕', () => {
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) expect(rectsOverlap(all[i], all[j])).toBe(false);
     }
+  });
+});
+
+describe('3D 版廣場（T073）：地面位置換成場景座標', () => {
+  it('能走的範圍都在噴泉前面（噴泉半徑 2.4），左右對稱', () => {
+    const { area } = g;
+    const tl = plazaWorld(g, area.x, area.y);
+    const br = plazaWorld(g, area.x + area.width, area.y + area.height);
+    expect(tl.x).toBeCloseTo(-br.x);
+    expect(tl.z).toBeGreaterThan(2.4);
+    expect(br.z).toBeGreaterThan(tl.z);
+    const mid = plazaWorld(g, area.x + area.width / 2, area.y);
+    expect(mid.x).toBeCloseTo(0);
   });
 });
