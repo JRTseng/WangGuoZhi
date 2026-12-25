@@ -107,8 +107,8 @@ export function starNote(gain: StarGain): string {
 
 /** 關卡詳情的一行說明 */
 export function starHint(stars: number): string {
-  if (stars >= STAR_MAX) return '三星達成！';
-  return `沒有夥伴倒下拿三星（每顆新的星送骨頭幣 ${STAR_BONES}）`;
+  if (stars >= STAR_MAX) return '三星達成！可以掃蕩';
+  return `沒有夥伴倒下拿三星（每顆新的星送骨頭幣 ${STAR_BONES}，三星可以掃蕩）`;
 }
 
 /** 讀檔時整理：只留主線關卡，星數夾在 1～3（0 星不記） */

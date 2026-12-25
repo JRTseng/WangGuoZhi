@@ -79,7 +79,7 @@ describe('關卡星星（T070）', () => {
     expect(starNote({ stars: 3, best: 3, fresh: 0, bones: 0 })).toBe('評價 ★★★（全員站著）');
     expect(starNote({ stars: 2, best: 3, fresh: 0, bones: 0 })).toBe('評價 ★★☆（倒下 1 位）');
     expect(starNote({ stars: 1, best: 1, fresh: 0, bones: 0 })).toBe('評價 ★☆☆（倒下 2 位以上）');
-    expect(starHint(3)).toBe('三星達成！');
+    expect(starHint(3)).toBe('三星達成！可以掃蕩');
     expect(starHint(1)).toContain('沒有夥伴倒下');
   });
 

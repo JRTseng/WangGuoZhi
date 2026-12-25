@@ -141,3 +141,56 @@ test('T071 星星寶箱：整章星星集到 5／10／15 顆開寶箱，一次�
   expect(s.map!.chest!.toast).toBe('再拿 4 顆星就能開寶箱（糧草 500、骨頭幣 60）');
   expect(s.resources).toMatchObject({ food: before.food + 300, bones: before.bones + 30 });
 });
+
+test('T074 三星掃蕩：三星的關卡按「掃蕩」連打五場、跳合計，沒三星的沒有這顆按鈕', async ({
+  page,
+}) => {
+  // 體力與每日次數照線上現在的設定先不限，所以打滿五場
+  await openLobby(page, '?fast=1&seed=3&limits=0');
+  await patchSave(page, {
+    cleared: ['luoyepo-1', 'luoyepo-2'],
+    seenStories: ['prologue', 'ch1-first'],
+    stageStars: { 'luoyepo-1': 3, 'luoyepo-2': 2 },
+  });
+  const before = (await wgz(page)).resources!;
+  await tap(page, (await wgz(page)).lobby!.buttons.expedition);
+  await waitScene(page, 'CampaignScene');
+  let map = (await wgz(page)).map!;
+
+  // 兩星的關卡：沒有掃蕩按鈕
+  await tap(page, map.nodes[1]);
+  await page.waitForFunction(() => window.__WGZ__?.map?.stagePanel?.stageId === 'luoyepo-2');
+  expect((await wgz(page)).map!.stagePanel!.sweep).toBeNull();
+  await tap(page, { x: 2, y: 2, width: 6, height: 6 });
+  await page.waitForFunction(() => !window.__WGZ__?.map?.stagePanel);
+
+  // 三星的關卡：開戰按鈕右邊多一顆「掃蕩 ×5」
+  await tap(page, map.nodes[0]);
+  await page.waitForFunction(() => window.__WGZ__?.map?.stagePanel?.stageId === 'luoyepo-1');
+  const panel = (await wgz(page)).map!.stagePanel!;
+  expect(panel.sweep).not.toBeNull();
+  expect(panel.sweep!.x).toBeGreaterThan(panel.go.x + panel.go.width);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/sweep-panel.png` });
+
+  // 按下去：不進戰鬥畫面，直接跳合計，資源入袋
+  await tap(page, panel.sweep!);
+  await page.waitForFunction(() => !!window.__WGZ__?.map?.sweepSummary);
+  const s = await wgz(page);
+  const sum = s.map!.sweepSummary!;
+  expect(s.scene).toBe('CampaignScene');
+  expect(sum).toMatchObject({ stageId: 'luoyepo-1', runs: 5 });
+  expect(sum.wins).toBeGreaterThan(0);
+  expect(sum.lines[0]).toBe(`共 5 場・勝 ${sum.wins}・敗 ${5 - sum.wins}`);
+  expect(sum.food).toBeGreaterThan(0);
+  expect(s.resources).toEqual({ food: before.food + sum.food, bones: before.bones + sum.bones });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}/sweep-summary.png` });
+
+  // 點一下關掉，回到地圖
+  await tap(page, sum);
+  await page.waitForFunction(() => !window.__WGZ__?.map?.sweepSummary);
+  map = (await wgz(page)).map!;
+  expect(map.nodes[0]).toMatchObject({ state: 'cleared', stars: 3 });
+  expect((await wgz(page)).resources).toEqual(s.resources);
+});
