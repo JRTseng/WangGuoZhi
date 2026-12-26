@@ -11,7 +11,7 @@ import {
   type Mood,
 } from '../../logic/atmosphere';
 import type { Rect } from '../../logic/layout';
-import type { Weather } from '../../logic/weather';
+import { WEATHER_LOOK, type Weather } from '../../logic/weather';
 import { bakeScaleFor, renderScale } from '../../logic/resolution';
 import { seeded } from '../../logic/sceneryShapes';
 import type { Quality } from '../../state/gameState';
@@ -60,6 +60,11 @@ export class Scenery extends Phaser.GameObjects.Container {
     time: DayTime = 'day',
     /** 天氣（T054；只有主頁會給，其他畫面都是晴天） */
     weather: Weather = 'clear',
+    /**
+     * 只當蓋在 3D 背景上面的那一層（T079）：不畫場景本身，只留天氣（雨絲、雪花、霧、彩虹）、
+     * 時段與天氣的色調、暗角。shadeTime 是色調照哪個時段算（3D 自己已經是晚上時傳白天）。
+     */
+    overlay: { shadeTime: DayTime } | null = null,
   ) {
     super(scene, area.x, area.y);
     this.time = time;
@@ -85,13 +90,13 @@ export class Scenery extends Phaser.GameObjects.Container {
       tweens: [],
       still: new Set(),
     };
-    paintScenery(paint, theme);
+    if (!overlay) paintScenery(paint, theme);
     paintWeather(paint, weather, quality);
     const mood = moodAt(theme, time, weather);
     this.tint = mood.tint;
 
     // 1. 遠景失焦
-    const far = bakeLayers(paint, px);
+    const far = overlay ? null : bakeLayers(paint, px);
     if (far) stack.add(blurSheet(scene, far, FAR_BLUR).setScale(px));
 
     // 2. 像素中景
@@ -109,16 +114,17 @@ export class Scenery extends Phaser.GameObjects.Container {
     stack.add(pix);
 
     // 3. 光影
-    this.addLights(paint, mood, quality);
+    if (overlay) this.addShade(paint, moodAt(theme, overlay.shadeTime, weather), weather);
+    else this.addLights(paint, mood, quality);
 
-    // 4. 近景失焦與暗角
-    this.addForeground(paint, mood, px);
+    // 4. 近景失焦與暗角（3D 背景自己有暗角，上面只補一點）
+    if (!overlay) this.addForeground(paint, mood, px);
     stack.add(
       scene.make
         .image({ x: 0, y: 0, key: TEX_VIGNETTE }, false)
         .setOrigin(0, 0)
         .setDisplaySize(w, h)
-        .setAlpha(mood.vignette),
+        .setAlpha(overlay ? mood.vignette * 0.4 : mood.vignette),
     );
 
     this.moving = paint.tweens.length;
@@ -165,6 +171,23 @@ export class Scenery extends Phaser.GameObjects.Container {
       .setBlendMode(ADD);
     this.stack.add(img);
     return img;
+  }
+
+  /** 蓋在 3D 背景上面時：只有色調，和天氣帶來的霧氣 */
+  private addShade(p: Paint, shade: { tint: number; haze: number }, weather: Weather): void {
+    const { scene, w, h, hy } = p;
+    if (shade.tint !== 0xffffff) {
+      this.stack.add(
+        scene.make
+          .image({ x: 0, y: 0, key: '__WHITE' }, false)
+          .setOrigin(0, 0)
+          .setDisplaySize(w, h)
+          .setTint(shade.tint)
+          .setBlendMode(Phaser.BlendModes.MULTIPLY),
+      );
+    }
+    const haze = WEATHER_LOOK[weather].haze;
+    if (haze > 0) this.glow(w / 2, hy, w * 1.7, h * 0.62, shade.haze, haze);
   }
 
   private addLights(

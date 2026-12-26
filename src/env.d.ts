@@ -70,6 +70,8 @@ interface WgzDebugState {
     background: string;
     /** 背景裡有幾個會動的東西（低畫質是 0） */
     backgroundMoving?: number;
+    /** 主頁的 3D 背景（T079）：沒開、載入中、好了、這台裝置開不了 */
+    backdrop3d?: 'off' | 'loading' | 'ready' | 'failed';
     /** 主頁那隻狗畫多大（T025：版面的大小乘上體型） */
     dogScale?: number;
     /** 主頁現在的時段（T025）：dawn／day／dusk／night */
