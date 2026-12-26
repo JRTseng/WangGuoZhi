@@ -86,7 +86,7 @@ import { makeTapArea } from './components/hitArea';
 import { drawIndoor, drawStyleSwatch, drawYard } from './components/homeArt';
 import { pixelize } from './components/pixelStage';
 import { drawRainbow } from './components/weatherArt';
-import type { Yard3D } from './components/yard3d';
+import type { Stage3D, Stage3DOptions } from './components/stage3d';
 import { renderScale } from '../logic/resolution';
 import {
   addText,
@@ -152,7 +152,7 @@ const ON_TOP = new Set(['rug', 'picnic', 'cushion']);
 const TEX_YARD = 'yard3d-canvas';
 
 /**
- * 庭院要不要用 3D 背景（T076）：低畫質不開；網址 home3d=0 關掉、home3d=1 強制打開。
+ * 屋內與庭院要不要用 3D 背景（T076、T077）：低畫質不開；網址 home3d=0 關掉、home3d=1 強制打開。
  * 自動化測試的機器沒有顯示卡，預設不開，免得每個測試都變慢。
  */
 function wantYard3d(): boolean {
@@ -188,7 +188,7 @@ export class HomeScene extends Phaser.Scene {
   private weather: Weather = 'clear';
   private weatherMoving = 0;
   /** 庭院的 3D 背景（T076）：載好以前、或這台裝置開不了，就用原本畫的背景 */
-  private yard3d: Yard3D | null = null;
+  private yard3d: Stage3D | null = null;
   private yardTex: Phaser.Textures.Texture | null = null;
   private yardState: 'off' | 'loading' | 'ready' | 'failed' = 'off';
   private yardDrawn = 0;
@@ -243,7 +243,9 @@ export class HomeScene extends Phaser.Scene {
     this.yard3d = null;
     this.yardTex = null;
     this.yardState = 'off';
-    if (outdoors && wantYard3d()) this.startYard3d(style, WEATHER_LOOK[this.weather].tint);
+    if (wantYard3d()) {
+      this.startYard3d(style, outdoors ? WEATHER_LOOK[this.weather].tint : 0xffffff);
+    }
 
     const back = drawHeader(
       this,
@@ -677,7 +679,7 @@ export class HomeScene extends Phaser.Scene {
         pet.sprite.setUmbrella(homeUmbrella(this.weather, pet.mode === 'use'));
       }
     }
-    // 3D 庭院只有樹在輕輕晃，一秒畫十幾次就夠，省電
+    // 3D 背景只有樹或門簾在輕輕晃，一秒畫十幾次就夠，省電
     if (this.yard3d && this.yardTex && Date.now() - this.yardDrawn > 70) {
       this.yardDrawn = Date.now();
       this.yard3d.render(time / 1000);
@@ -1164,7 +1166,7 @@ export class HomeScene extends Phaser.Scene {
     });
   }
 
-  /** 庭院的 3D 背景：three.js 下載、場景蓋好以後蓋在原本畫的背景上面 */
+  /** 屋內或庭院的 3D 背景：three.js 下載、場景蓋好以後蓋在原本畫的背景上面 */
   private startYard3d(style: HomeStyle, tint: number): void {
     const { w, h } = viewOf(this);
     const auto = navigator.webdriver === true;
@@ -1178,15 +1180,17 @@ export class HomeScene extends Phaser.Scene {
       this.yardTex = null;
       if (this.textures.exists(TEX_YARD)) this.textures.remove(TEX_YARD);
     });
-    void import('./components/yard3d')
-      .then(({ Yard3D: Stage }) =>
-        Stage.create(w, h, style, {
-          // 解析度至少 2 倍；自動化測試的機器沒有顯示卡，照畫面的倍數
-          pixelRatio: auto ? renderScale.value : Math.min(3, Math.max(2, renderScale.value)),
-          aoRays: auto && q !== '1' ? 0 : 12,
-          post: q === '1' || (!auto && q !== '0'),
-        }),
-      )
+    const indoor = this.area === 'indoor';
+    const opts = (): Stage3DOptions => ({
+      // 解析度至少 2 倍；自動化測試的機器沒有顯示卡，照畫面的倍數
+      pixelRatio: auto ? renderScale.value : Math.min(3, Math.max(2, renderScale.value)),
+      aoRays: auto && q !== '1' ? 0 : 12,
+      post: q === '1' || (!auto && q !== '0'),
+    });
+    const made: Promise<Stage3D> = indoor
+      ? import('./components/room3d').then((m) => m.Room3D.create(w, h, style, opts()))
+      : import('./components/yard3d').then((m) => m.Yard3D.create(w, h, style, opts()));
+    void made
       .then((stage) => {
         if (closed) {
           stage.dispose();
@@ -1228,7 +1232,7 @@ export class HomeScene extends Phaser.Scene {
         style: st.home.style,
         weather: this.weather,
         weatherMoving: this.weatherMoving,
-        yard3d: this.yardState,
+        backdrop3d: this.yardState,
         umbrellas: this.pets.map((p) =>
           this.area === 'yard' ? homeUmbrella(this.weather, p.mode === 'use') : null,
         ),

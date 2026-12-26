@@ -269,17 +269,20 @@ test('我的家：送到愛吃的零食好感度加倍，送對一次就記下�
   await page.screenshot({ path: `${SHOTS}/fave-info.png` });
 });
 
-test('我的家：庭院的 3D 背景載得起來，家具與角色照舊能點（T076）', async ({ page }) => {
+test('我的家：屋內與庭院的 3D 背景載得起來，家具與角色照舊能點（T076、T077）', async ({ page }) => {
   test.slow();
   // 自動化測試預設不開 3D 背景，這裡用 home3d=1 打開
   await openLobby(page, '?fast=1&home3d=1');
   await tap(page, (await wgz(page)).lobby!.buttons.home);
   await waitScene(page, 'HomeScene');
-  // 屋內沒有 3D 背景
-  expect((await home(page)).yard3d).toBe('off');
+  // 屋內也有 3D 背景（T077）
+  await page.waitForFunction(() => window.__WGZ__?.home?.backdrop3d === 'ready', null, {
+    timeout: 120_000,
+  });
+  await page.screenshot({ path: `${SHOTS}/indoor-3d.png` });
   await tap(page, (await home(page)).buttons.area);
   await page.waitForFunction(() => window.__WGZ__?.home?.area === 'yard');
-  await page.waitForFunction(() => window.__WGZ__?.home?.yard3d === 'ready', null, {
+  await page.waitForFunction(() => window.__WGZ__?.home?.backdrop3d === 'ready', null, {
     timeout: 120_000,
   });
   const h = await home(page);
@@ -293,11 +296,11 @@ test('我的家：庭院的 3D 背景載得起來，家具與角色照舊能點�
   await waitScene(page, 'LobbyScene');
 });
 
-test('我的家：網址 home3d=0 時庭院用原本畫的背景（T076）', async ({ page }) => {
+test('我的家：網址 home3d=0 時用原本畫的背景（T076）', async ({ page }) => {
   await openLobby(page, '?fast=1&home3d=0');
   await tap(page, (await wgz(page)).lobby!.buttons.home);
   await waitScene(page, 'HomeScene');
   await tap(page, (await home(page)).buttons.area);
   await page.waitForFunction(() => window.__WGZ__?.home?.area === 'yard');
-  expect((await home(page)).yard3d).toBe('off');
+  expect((await home(page)).backdrop3d).toBe('off');
 });

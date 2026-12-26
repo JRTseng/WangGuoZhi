@@ -167,6 +167,16 @@ export function turfMaps(T: Three): Maps {
   });
 }
 
+/** 粉刷牆：灰白底、很淡的斑駁與刷痕，顏色由材質另外上 */
+export function stuccoMaps(T: Three): Maps {
+  return makeMaps(T, 256, 1.1, (u, v) => {
+    const a = fbm(u, v, 5, 4);
+    const b = fbm(u, v, 80, 3);
+    const k = 0.86 + 0.12 * a + 0.06 * b;
+    return { c: [k, k, k], h: 0.4 + 0.35 * a + 0.25 * b };
+  });
+}
+
 /** 原木：淺色直木紋，一格貼圖是四片木板，顏色由材質另外上 */
 export function woodMaps(T: Three): Maps {
   return makeMaps(T, 256, 2.4, (u, v) => {
