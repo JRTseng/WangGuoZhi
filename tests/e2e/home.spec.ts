@@ -268,3 +268,36 @@ test('我的家：送到愛吃的零食好感度加倍，送對一次就記下�
   expect((await wgz(page)).codex!.panelTab).toBe('story');
   await page.screenshot({ path: `${SHOTS}/fave-info.png` });
 });
+
+test('我的家：庭院的 3D 背景載得起來，家具與角色照舊能點（T076）', async ({ page }) => {
+  test.slow();
+  // 自動化測試預設不開 3D 背景，這裡用 home3d=1 打開
+  await openLobby(page, '?fast=1&home3d=1');
+  await tap(page, (await wgz(page)).lobby!.buttons.home);
+  await waitScene(page, 'HomeScene');
+  // 屋內沒有 3D 背景
+  expect((await home(page)).yard3d).toBe('off');
+  await tap(page, (await home(page)).buttons.area);
+  await page.waitForFunction(() => window.__WGZ__?.home?.area === 'yard');
+  await page.waitForFunction(() => window.__WGZ__?.home?.yard3d === 'ready', null, {
+    timeout: 120_000,
+  });
+  const h = await home(page);
+  for (const id of ['pool', 'frisbee', 'ball']) expect(h.pieces.map((p) => p.id)).toContain(id);
+  await page.screenshot({ path: `${SHOTS}/yard-3d.png` });
+  // 點角色一樣會跳出互動卡
+  await tap(page, (await home(page)).pets[0]);
+  await page.waitForFunction(() => !!window.__WGZ__?.home?.card);
+  // 回主頁不會壞
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+});
+
+test('我的家：網址 home3d=0 時庭院用原本畫的背景（T076）', async ({ page }) => {
+  await openLobby(page, '?fast=1&home3d=0');
+  await tap(page, (await wgz(page)).lobby!.buttons.home);
+  await waitScene(page, 'HomeScene');
+  await tap(page, (await home(page)).buttons.area);
+  await page.waitForFunction(() => window.__WGZ__?.home?.area === 'yard');
+  expect((await home(page)).yard3d).toBe('off');
+});

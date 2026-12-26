@@ -44,6 +44,7 @@ import {
   type FurnitureData,
   type HomeArea,
   type HomeSpot,
+  type HomeStyle,
 } from '../logic/home';
 import {
   HOME_BAR,
@@ -85,6 +86,8 @@ import { makeTapArea } from './components/hitArea';
 import { drawIndoor, drawStyleSwatch, drawYard } from './components/homeArt';
 import { pixelize } from './components/pixelStage';
 import { drawRainbow } from './components/weatherArt';
+import type { Yard3D } from './components/yard3d';
+import { renderScale } from '../logic/resolution';
 import {
   addText,
   currentHomeWeather,
@@ -146,6 +149,19 @@ const ON_TOP = new Set(['rug', 'picnic', 'cushion']);
  * 點一下角色可以摸摸牠（和主頁算同一次）、送牠零食加好感度（T044，規則在 src/logic/bond.ts）。
  * 規則與資料在 src/logic/home.ts，版面在 src/logic/homeLayout.ts。
  */
+const TEX_YARD = 'yard3d-canvas';
+
+/**
+ * 庭院要不要用 3D 背景（T076）：低畫質不開；網址 home3d=0 關掉、home3d=1 強制打開。
+ * 自動化測試的機器沒有顯示卡，預設不開，免得每個測試都變慢。
+ */
+function wantYard3d(): boolean {
+  const q = new URLSearchParams(window.location.search).get('home3d');
+  if (q === '0') return false;
+  if (q === '1') return true;
+  return navigator.webdriver !== true && getState().settings.quality !== 'low';
+}
+
 export class HomeScene extends Phaser.Scene {
   private layout!: HomeLayout;
   private area: HomeArea = 'indoor';
@@ -171,6 +187,11 @@ export class HomeScene extends Phaser.Scene {
   /** 現在的天氣（T056）：庭院看得到，屋內只聽得到雨聲 */
   private weather: Weather = 'clear';
   private weatherMoving = 0;
+  /** 庭院的 3D 背景（T076）：載好以前、或這台裝置開不了，就用原本畫的背景 */
+  private yard3d: Yard3D | null = null;
+  private yardTex: Phaser.Textures.Texture | null = null;
+  private yardState: 'off' | 'loading' | 'ready' | 'failed' = 'off';
+  private yardDrawn = 0;
 
   constructor() {
     super('HomeScene');
@@ -219,6 +240,10 @@ export class HomeScene extends Phaser.Scene {
       this.addWeather();
     }
     setAmbience(ambienceFor(this.weather), homeAmbienceScale(this.area));
+    this.yard3d = null;
+    this.yardTex = null;
+    this.yardState = 'off';
+    if (outdoors && wantYard3d()) this.startYard3d(style, WEATHER_LOOK[this.weather].tint);
 
     const back = drawHeader(
       this,
@@ -651,6 +676,12 @@ export class HomeScene extends Phaser.Scene {
       if (this.area === 'yard') {
         pet.sprite.setUmbrella(homeUmbrella(this.weather, pet.mode === 'use'));
       }
+    }
+    // 3D 庭院只有樹在輕輕晃，一秒畫十幾次就夠，省電
+    if (this.yard3d && this.yardTex && Date.now() - this.yardDrawn > 70) {
+      this.yardDrawn = Date.now();
+      this.yard3d.render(time / 1000);
+      this.yardTex.source[0].update();
     }
     // 正在互動的角色腳下有一圈亮亮的，看得出互動卡是誰的
     this.ring?.setVisible(!!this.sel);
@@ -1133,6 +1164,60 @@ export class HomeScene extends Phaser.Scene {
     });
   }
 
+  /** 庭院的 3D 背景：three.js 下載、場景蓋好以後蓋在原本畫的背景上面 */
+  private startYard3d(style: HomeStyle, tint: number): void {
+    const { w, h } = viewOf(this);
+    const auto = navigator.webdriver === true;
+    const q = new URLSearchParams(window.location.search).get('fx');
+    let closed = false;
+    this.yardState = 'loading';
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      closed = true;
+      this.yard3d?.dispose();
+      this.yard3d = null;
+      this.yardTex = null;
+      if (this.textures.exists(TEX_YARD)) this.textures.remove(TEX_YARD);
+    });
+    void import('./components/yard3d')
+      .then(({ Yard3D: Stage }) =>
+        Stage.create(w, h, style, {
+          // 解析度至少 2 倍；自動化測試的機器沒有顯示卡，照畫面的倍數
+          pixelRatio: auto ? renderScale.value : Math.min(3, Math.max(2, renderScale.value)),
+          aoRays: auto && q !== '1' ? 0 : 12,
+          post: q === '1' || (!auto && q !== '0'),
+        }),
+      )
+      .then((stage) => {
+        if (closed) {
+          stage.dispose();
+          return;
+        }
+        stage.render(0);
+        if (this.textures.exists(TEX_YARD)) this.textures.remove(TEX_YARD);
+        const cw = stage.canvas.width;
+        const ch = stage.canvas.height;
+        const tex = this.textures.create(TEX_YARD, stage.canvas, cw, ch);
+        if (!tex) throw new Error('貼圖建立失敗');
+        tex.add('__BASE', 0, 0, 0, cw, ch);
+        this.yard3d = stage;
+        this.yardTex = tex;
+        this.yardDrawn = Date.now();
+        this.add
+          .image(0, 0, TEX_YARD)
+          .setOrigin(0, 0)
+          .setDisplaySize(w, h)
+          .setDepth(-19)
+          .setTint(tint);
+        this.yardState = 'ready';
+        this.publish();
+      })
+      .catch((err: unknown) => {
+        console.warn('[yard3d]', err);
+        this.yardState = 'failed';
+        this.publish();
+      });
+  }
+
   private publish(
     modal: NonNullable<NonNullable<WgzDebugState['home']>['modal']> | null = null,
   ): void {
@@ -1143,6 +1228,7 @@ export class HomeScene extends Phaser.Scene {
         style: st.home.style,
         weather: this.weather,
         weatherMoving: this.weatherMoving,
+        yard3d: this.yardState,
         umbrellas: this.pets.map((p) =>
           this.area === 'yard' ? homeUmbrella(this.weather, p.mode === 'use') : null,
         ),
