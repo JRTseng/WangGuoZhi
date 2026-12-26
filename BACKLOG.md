@@ -7,6 +7,7 @@ Jimmy 要加任務：在「待辦」加一行，格式 `- [ ] Txxx 任務名稱�
 
 ## 進行中
 - [ ] T073 3D 廣場小樣（Jimmy 2026-12-25：先拿廣場一個畫面試 three.js 的 3D 場景；網址 `?plaza=3d`，和 2D 版可以互相切換；規格 `docs/specs/T073-3D廣場小樣.md`。等 Jimmy 看過決定方向）
+- [ ] T075 3D 廣場精緻版：照 Jimmy 的「山月酒館」那套手法重蓋 3D 廣場（瓦片屋頂、斗拱、欄杆、格子門窗、程式貼圖、預先算光影、後製）。規格 docs/specs/T075-3D廣場精緻版.md
 - [ ] T072 Q 版汪州城廣場（Jimmy 2026-12-25 上傳交接文件；規格 `docs/specs/T072-Q版廣場.md`）
   - 交接：分支 `claude/project-thread-c1q05m`。互動骨架做好了（網址 `?plaza=1`，場景與角色先用程式畫的替身），PR 開著不自動合併（交接文件寫的）。下一步：等 Jimmy 決定橫式／直式與放在哪裡，並產出大耳基準圖與廣場定調圖（提示詞 `docs/plaza/PROMPTS.md`）；圖到了在 `src/scenes/components/plazaArt.ts` 登記就會換上。
 

@@ -283,7 +283,17 @@ export class PlazaScene extends Phaser.Scene {
       this.tex3d = null;
       if (this.textures.exists(TEX_3D)) this.textures.remove(TEX_3D);
     });
-    void Plaza3D.create(this.w, this.h, ratio)
+    const auto = navigator.webdriver === true;
+    const q = new URLSearchParams(window.location.search).get('fx');
+    void Plaza3D.create(this.w, this.h, {
+      pixelRatio: ratio,
+      // 畫面測試不算光影、不開後製，跑得快；網址加 fx=1 可以強制打開來看
+      aoRays: auto && q !== '1' ? 0 : 12,
+      post: q === '1' || (!auto && q !== '0'),
+      onProgress: (text) => {
+        if (loading.active) loading.setText(text);
+      },
+    })
       .then((stage) => {
         if (closed) {
           stage.dispose();
