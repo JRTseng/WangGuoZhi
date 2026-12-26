@@ -676,6 +676,9 @@ const FRONT: Record<string, (p: Pen) => void> = {
 /** 每件家具大概多大（寬、高），給圖示縮放與像素圖的範圍用 */
 export const FURNITURE_BOX = { x: -100, y: -140, width: 200, height: 152 } as const;
 
+/** 立體模型版家具（T078）那張圖涵蓋的範圍，原點一樣在家具腳邊；比上面大一點，留給影子 */
+export const FURN3D_BOX = { x: -110, y: -150, width: 220, height: 176 } as const;
+
 export function drawFurniture(g: G, id: string): void {
   const art = ART[id];
   if (art) art(new Pen(g));

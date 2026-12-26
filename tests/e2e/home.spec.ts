@@ -269,7 +269,9 @@ test('我的家：送到愛吃的零食好感度加倍，送對一次就記下�
   await page.screenshot({ path: `${SHOTS}/fave-info.png` });
 });
 
-test('我的家：屋內與庭院的 3D 背景載得起來，家具與角色照舊能點（T076、T077）', async ({ page }) => {
+test('我的家：屋內與庭院的 3D 背景載得起來，家具換成立體模型，角色照舊能點（T076～T078）', async ({
+  page,
+}) => {
   test.slow();
   // 自動化測試預設不開 3D 背景，這裡用 home3d=1 打開
   await openLobby(page, '?fast=1&home3d=1');
@@ -285,9 +287,19 @@ test('我的家：屋內與庭院的 3D 背景載得起來，家具與角色照�
   await page.waitForFunction(() => window.__WGZ__?.home?.backdrop3d === 'ready', null, {
     timeout: 120_000,
   });
+  // 家具也換成立體模型的圖（T078）
+  await page.waitForFunction(() => window.__WGZ__?.home?.furniture3d === 'ready', null, {
+    timeout: 120_000,
+  });
   const h = await home(page);
   for (const id of ['pool', 'frisbee', 'ball']) expect(h.pieces.map((p) => p.id)).toContain(id);
   await page.screenshot({ path: `${SHOTS}/yard-3d.png` });
+  // 家具清單的小圖也是立體模型，開關清單不會壞
+  await tap(page, (await home(page)).buttons.furniture);
+  await page.waitForFunction(() => window.__WGZ__?.home?.modal?.kind === 'furniture');
+  await page.screenshot({ path: `${SHOTS}/furniture-3d.png` });
+  await tap(page, (await home(page)).modal!.close);
+  await page.waitForFunction(() => !window.__WGZ__?.home?.modal);
   // 點角色一樣會跳出互動卡
   await tap(page, (await home(page)).pets[0]);
   await page.waitForFunction(() => !!window.__WGZ__?.home?.card);
@@ -303,4 +315,5 @@ test('我的家：網址 home3d=0 時用原本畫的背景（T076）', async ({ 
   await tap(page, (await home(page)).buttons.area);
   await page.waitForFunction(() => window.__WGZ__?.home?.area === 'yard');
   expect((await home(page)).backdrop3d).toBe('off');
+  expect((await home(page)).furniture3d).toBe('off');
 });
