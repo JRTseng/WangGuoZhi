@@ -20,8 +20,17 @@ import { Stage3D, type Mat, type Stage3DCamera, type Stage3DOptions, type V3 } f
  * 會算角落陰影的零件每種風格都一樣，所以光影只要算一次。
  */
 
+/**
+ * 蓋庭院要看的那幾樣：HomeStyle 本來就有；主頁的 3D 背景（T079）也照這個給，還可以直接指定樹的花葉顏色。
+ */
+export type YardLook = Pick<
+  HomeStyle,
+  'id' | 'sky' | 'ground' | 'backdrop' | 'far' | 'fence' | 'trim' | 'night' | 'drift'
+> & { crown?: readonly number[] };
+
 /** 樹上花葉的顏色 */
-function crownOf(style: HomeStyle): number[] {
+export function crownOf(style: YardLook): readonly number[] {
+  if (style.crown) return style.crown;
   if (style.id === 'maple') return [0xe8662e, 0xf08a3a, 0xd9482a, 0xf5b04a];
   if (style.id === 'candy') return [0xffa8d0, 0xa8e0ff, 0xfff0a0, 0xc8a8ff];
   if (style.drift === 'petal') return [0xf7a3c2, 0xffc9dc, 0xf08fb4, 0xffe3ec];
@@ -45,10 +54,14 @@ export class Yard3D extends Stage3D {
     maxYaw: 0,
     pitch: { min: 6.7, base: 6.7, max: 6.7 },
   };
-  protected readonly bakeKey = 'yard';
-  private style!: HomeStyle;
+  protected bakeKey: string = 'yard';
+  protected style!: YardLook;
+  /** 遠景整個往後推多少（主頁的場景比較深） */
+  protected farShift = 0;
+  /** 太陽或月亮掛在哪裡 */
+  protected sunAt: V3 = [62, 52, -150];
 
-  static async create(w: number, h: number, style: HomeStyle, o: Stage3DOptions): Promise<Yard3D> {
+  static async create(w: number, h: number, style: YardLook, o: Stage3DOptions): Promise<Yard3D> {
     const T = await import('three');
     const stage = new Yard3D(T, w, h, o.pixelRatio);
     stage.style = style;
@@ -56,11 +69,11 @@ export class Yard3D extends Stage3D {
     return Stage3D.boot(stage, o);
   }
 
-  private wood(color: number, baked = true): Mat {
+  protected wood(color: number, baked = true): Mat {
     return this.custom(`wood${color}`, this.woodTex, 0.72, 1.2, color, baked);
   }
 
-  private woodTex!: ReturnType<typeof woodMaps>;
+  protected woodTex!: ReturnType<typeof woodMaps>;
 
   protected build(): void {
     const T = this.T;
@@ -84,7 +97,7 @@ export class Yard3D extends Stage3D {
 
   // ---- 天空與光 ----
 
-  private skyAndLight(): void {
+  protected skyAndLight(): void {
     const T = this.T;
     const st = this.style;
     const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
@@ -158,11 +171,11 @@ export class Yard3D extends Stage3D {
     dt.colorSpace = T.SRGBColorSpace;
     const sp = new T.Sprite(new T.SpriteMaterial({ map: dt, fog: false, depthWrite: false }));
     sp.scale.set(30, 30, 1);
-    sp.position.set(62, 52, -150);
+    sp.position.set(...this.sunAt);
     this.scene.add(sp);
   }
 
-  private shadowOf(light: THREE_NS.DirectionalLight): void {
+  protected shadowOf(light: THREE_NS.DirectionalLight): void {
     light.castShadow = true;
     light.shadow.mapSize.set(2048, 2048);
     const cam = light.shadow.camera;
@@ -179,7 +192,7 @@ export class Yard3D extends Stage3D {
 
   // ---- 地面 ----
 
-  private ground(): void {
+  protected ground(): void {
     const T = this.T;
     const st = this.style;
     const turf = turfMaps(T);
@@ -228,7 +241,7 @@ export class Yard3D extends Stage3D {
   }
 
   /** 院門到院子裡的踏腳石 */
-  private steps(): void {
+  protected steps(): void {
     const T = this.T;
     const marble = this.textured('marble', 0.8);
     const at: [number, number, number][] = [
@@ -255,7 +268,7 @@ export class Yard3D extends Stage3D {
 
   // ---- 圍籬與院門 ----
 
-  private fence(): void {
+  protected fence(): void {
     const T = this.T;
     const st = this.style;
     const z = -7;
@@ -301,7 +314,7 @@ export class Yard3D extends Stage3D {
   }
 
   /** 照風格上色的屋瓦 */
-  private tiles(): { mat: Mat; ridge: number } {
+  protected tiles(): { mat: Mat; ridge: number } {
     const st = this.style;
     const ridge = mixHex(st.trim, 0x000000, 0.35);
     if (!this.tileMat) {
@@ -314,12 +327,12 @@ export class Yard3D extends Stage3D {
 
   private tileMat: Mat | null = null;
 
-  private gate(): void {
+  protected gate(x = 0, z = -7, scale = 0.78): void {
     const T = this.T;
     const st = this.style;
     const g = new T.Group();
-    g.position.set(0, 0, -7);
-    g.scale.setScalar(0.78);
+    g.position.set(x, 0, z);
+    g.scale.setScalar(scale);
     this.scene.add(g);
     const wood = this.wood(st.trim);
     const marble = this.textured('marble', 0.75);
@@ -407,12 +420,12 @@ export class Yard3D extends Stage3D {
 
   // ---- 涼亭 ----
 
-  private pavilion(x: number, z: number): void {
+  protected pavilion(x: number, z: number, scale = 0.72): void {
     const T = this.T;
     const st = this.style;
     const g = new T.Group();
     g.position.set(x, 0, z);
-    g.scale.setScalar(0.72);
+    g.scale.setScalar(scale);
     this.scene.add(g);
     const marble = this.textured('marble', 0.75);
     const wood = this.wood(st.trim);
@@ -490,7 +503,7 @@ export class Yard3D extends Stage3D {
 
   // ---- 花圃：沿著圍籬一排矮樹叢與花 ----
 
-  private beds(): void {
+  protected beds(): void {
     const T = this.T;
     const st = this.style;
     let k = 31337;
@@ -539,7 +552,7 @@ export class Yard3D extends Stage3D {
 
   // ---- 遠景 ----
 
-  private backdrop(): void {
+  protected backdrop(): void {
     const T = this.T;
     const st = this.style;
     let k = (st.far % 2147483646) + 11;
@@ -547,6 +560,10 @@ export class Yard3D extends Stage3D {
       k = (k * 16807) % 2147483647;
       return (k - 1) / 2147483646;
     };
+    // 遠景都放在同一個群組裡，整個可以往後推
+    const root = new T.Group();
+    root.position.z = this.farShift;
+    this.scene.add(root);
     const plain = (
       color: number,
       extra: THREE_NS.MeshStandardMaterialParameters = {},
@@ -561,7 +578,7 @@ export class Yard3D extends Stage3D {
           s: [20 + rnd() * 16, tall * (0.6 + rnd() * 0.7), 14],
         });
       }
-      this.many(new T.SphereGeometry(1, 22, 12), plain(color), spots, this.scene, false);
+      this.many(new T.SphereGeometry(1, 22, 12), plain(color), spots, root, false);
     };
     const water = (z0: number): void => {
       const sea = new T.Mesh(
@@ -570,7 +587,7 @@ export class Yard3D extends Stage3D {
       );
       sea.rotation.x = -Math.PI / 2;
       sea.position.set(0, 0.03, z0 - 110);
-      this.scene.add(sea);
+      root.add(sea);
     };
     const soft = mixHex(st.far, st.sky[1], 0.45);
     switch (st.backdrop) {
@@ -593,7 +610,7 @@ export class Yard3D extends Stage3D {
             s: [s * 1.6, s * 0.55, s],
           });
         }
-        this.many(new T.SphereGeometry(1, 16, 10), plain(0xffffff), spots, this.scene, false);
+        this.many(new T.SphereGeometry(1, 16, 10), plain(0xffffff), spots, root, false);
         hills(4, 150, 26, st.far);
         break;
       }
@@ -608,13 +625,13 @@ export class Yard3D extends Stage3D {
             color: far ? soft : st.far,
           });
         }
-        this.many(new T.BoxGeometry(1, 1, 1), plain(0xffffff), spots, this.scene, false);
+        this.many(new T.BoxGeometry(1, 1, 1), plain(0xffffff), spots, root, false);
         break;
       }
       case 'volcano': {
         const cone = new T.Mesh(new T.ConeGeometry(46, 46, 24, 1, true), plain(st.far));
         cone.position.set(26, 20, -130);
-        this.scene.add(cone);
+        root.add(cone);
         const lava = new T.Mesh(
           new T.SphereGeometry(7, 16, 10),
           new T.MeshStandardMaterial({
@@ -626,7 +643,7 @@ export class Yard3D extends Stage3D {
         );
         lava.scale.y = 0.4;
         lava.position.set(26, 42.5, -130);
-        this.scene.add(lava);
+        root.add(lava);
         hills(8, 110, 12, soft);
         break;
       }
@@ -646,10 +663,10 @@ export class Yard3D extends Stage3D {
           new T.CylinderGeometry(1, 1, 1, 6),
           plain(mixHex(st.far, 0xd8e8a0, 0.35)),
           stalks,
-          this.scene,
+          root,
           false,
         );
-        this.many(new T.IcosahedronGeometry(1, 1), plain(st.far), tufts, this.scene, false);
+        this.many(new T.IcosahedronGeometry(1, 1), plain(st.far), tufts, root, false);
         break;
       }
       case 'forest': {
@@ -670,8 +687,8 @@ export class Yard3D extends Stage3D {
             color: mixHex(crown[i % crown.length], st.sky[1], 0.2),
           });
         }
-        this.many(new T.CylinderGeometry(1, 1.2, 1, 7), plain(0x5a4030), trunks, this.scene, false);
-        this.many(new T.IcosahedronGeometry(1, 1), plain(0xffffff), tops, this.scene, false);
+        this.many(new T.CylinderGeometry(1, 1.2, 1, 7), plain(0x5a4030), trunks, root, false);
+        this.many(new T.IcosahedronGeometry(1, 1), plain(0xffffff), tops, root, false);
         break;
       }
       case 'dunes':

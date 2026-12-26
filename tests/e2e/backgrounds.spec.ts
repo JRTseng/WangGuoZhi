@@ -70,3 +70,37 @@ test('T016 背景：低畫質時場景不動，地圖每一章用自己的場景
   await waitScene(page, 'CampaignScene');
   await page.screenshot({ path: `${SHOTS}/bg-map-ch10.png` });
 });
+
+test('T079 主頁 3D 背景：載得起來、換背景會重蓋、按鈕照常，預設（自動化測試）不開', async ({
+  page,
+}) => {
+  test.slow();
+  const ready = () =>
+    page.waitForFunction(() => window.__WGZ__?.lobby?.backdrop3d === 'ready', null, {
+      timeout: 120_000,
+    });
+  // 自動化測試預設不開 3D 背景
+  await openLobby(page, '?fast=1&time=day&weather=clear');
+  expect((await wgz(page)).lobby!.backdrop3d).toBe('off');
+
+  // 用 lobby3d=1 打開；全破之後每張背景都能換
+  await openLobby(page, '?fast=1&time=day&weather=clear&lobby3d=1');
+  await patchSave(page, { cleared: ALL_STAGES, backgroundId: 'city' });
+  await ready();
+  expect((await wgz(page)).lobby!.background).toBe('city');
+  await page.screenshot({ path: `${SHOTS}/lobby3d-city.png` });
+
+  // 換下一張（主城 → 落葉坡）：3D 場景跟著重蓋
+  await tap(page, (await wgz(page)).lobby!.buttons.background);
+  await page.waitForFunction(() => window.__WGZ__?.lobby?.background === 'slope');
+  await ready();
+  await page.screenshot({ path: `${SHOTS}/lobby3d-slope.png` });
+
+  // 主頁的按鈕照常：進隊伍再回來，3D 背景重新載好
+  await tap(page, (await wgz(page)).lobby!.buttons.team);
+  await waitScene(page, 'TeamScene');
+  await tap(page, (await wgz(page)).backButton!);
+  await waitScene(page, 'LobbyScene');
+  await ready();
+  expect((await wgz(page)).lobby!.dogId).toBe('daer');
+});

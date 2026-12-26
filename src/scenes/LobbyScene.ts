@@ -89,7 +89,7 @@ import { DogSprite, HURT_ACTIONS } from './components/DogSprite';
 import { makeTapArea } from './components/hitArea';
 import { drawLobbyIcon, drawPanel, drawPaw } from './components/lobbyIcons';
 import { LOBBY, LobbyCard, MenuItem, RoundShortcut } from './components/LobbyWidgets';
-import { PIXEL_SIZE } from '../logic/atmosphere';
+import { PIXEL_SIZE, type DayTime } from '../logic/atmosphere';
 import {
   ambienceFor,
   seasonOf,
@@ -99,6 +99,15 @@ import {
 } from '../logic/weather';
 import { mixColor } from '../logic/sceneryShapes';
 import { Scenery } from './components/Scenery';
+import type { Lobby3D } from './components/lobby3d';
+import {
+  lobby3dRedrawMs,
+  lobby3dWanted,
+  lobbyLook,
+  lobbyLookKey,
+  lobbyOverlayTime,
+} from '../logic/lobbyLook';
+import { renderScale } from '../logic/resolution';
 import { drawWeatherIcon } from './components/weatherArt';
 import { SettingsPanel } from './components/SettingsPanel';
 import { StaminaShop } from './components/StaminaShop';
@@ -117,6 +126,8 @@ import {
 const ACTION_MS = 3000;
 /** 畫面刷新間隔（只刷新顯示，計時以時間戳為準） */
 const REFRESH_MS = 250;
+/** 3D 背景畫好以後貼到主頁上的那張貼圖 */
+const TEX_LOBBY3D = 'lobby3d-canvas';
 
 /**
  * 主頁面（放置型遊戲大廳，版面參考常見放置手遊）：
@@ -129,6 +140,17 @@ const REFRESH_MS = 250;
 export class LobbyScene extends Phaser.Scene {
   private layout!: LobbyLayout;
   private scenery: Scenery | null = null;
+  /** 3D 背景（T079）：載好以前、或這台裝置開不了，就用原本畫的背景 */
+  private stage3d: Lobby3D | null = null;
+  /** 蓋好了、還在淡入的那一座 */
+  private stage3dPending: Lobby3D | null = null;
+  private stage3dKey = '';
+  /** 每開始蓋一座就加一：等的時候又換了背景或重開主頁，舊的那座就不要了 */
+  private stage3dToken = 0;
+  private stage3dState: 'off' | 'loading' | 'ready' | 'failed' = 'off';
+  private stage3dImage: Phaser.GameObjects.Image | null = null;
+  private stage3dTex: Phaser.Textures.Texture | null = null;
+  private stage3dDrawn = 0;
   private weatherChip: Phaser.GameObjects.Container | null = null;
   private weatherChipRect: Rect | undefined;
   private dog!: DogSprite;
@@ -179,6 +201,17 @@ export class LobbyScene extends Phaser.Scene {
     const { w, h, landscape } = viewOf(this);
     this.layout = lobbyLayout(w, h, landscape);
     this.settings = null;
+    // 主頁重開：上一輪的 3D 背景在離開時已經收掉，這裡從頭來
+    this.stage3d = null;
+    this.stage3dPending = null;
+    this.stage3dImage = null;
+    this.stage3dTex = null;
+    this.stage3dKey = '';
+    this.stage3dState = 'off';
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.stage3dToken++;
+      this.dropStage3d();
+    });
     this.shop = null;
     this.summary = null;
     this.autoDrawn = null;
@@ -226,6 +259,7 @@ export class LobbyScene extends Phaser.Scene {
         dogScale: this.dog.scaleY,
         background: getState().backgroundId,
         backgroundMoving: this.scenery?.moving ?? 0,
+        backdrop3d: this.stage3dState,
         dayTime: this.scenery?.time ?? 'day',
         weather: this.scenery?.weather ?? 'clear',
         weatherLabel: this.weatherText(),
@@ -319,6 +353,8 @@ export class LobbyScene extends Phaser.Scene {
     this.scenery?.destroy();
     const { w, h, landscape } = viewOf(this);
     const st = getState();
+    const time = currentDayTime();
+    this.syncStage3d(time);
     this.scenery = new Scenery(
       this,
       { x: 0, y: 0, width: w, height: h },
@@ -326,9 +362,11 @@ export class LobbyScene extends Phaser.Scene {
       st.settings.quality,
       landscape ? 0.6 : 0.5,
       // 主頁的光線跟著手機的時間：清晨、白天、黃昏、夜晚
-      currentDayTime(),
+      time,
       // 天氣跟著季節與日子換（T054）
       currentWeather(st.backgroundId),
+      // 3D 背景好了：這一層只留天氣與色調，蓋在 3D 上面
+      this.stage3d ? { shadeTime: lobbyOverlayTime(time) } : null,
     );
     this.scenery.setDepth(-10);
     this.drawWeatherChip();
@@ -351,6 +389,107 @@ export class LobbyScene extends Phaser.Scene {
           umbrella: umbrellaFor(this.scenery.weather),
         },
       });
+  }
+
+  /**
+   * 主頁的 3D 背景（T079）：背景或時段的樣子換了就重蓋。
+   * three.js 下載、場景蓋好以前先顯示原本畫的背景，好了再換上去。
+   */
+  private syncStage3d(time: DayTime): void {
+    const st = getState();
+    const want = lobby3dWanted(
+      window.location.search,
+      navigator.webdriver === true,
+      st.settings.quality,
+    );
+    const key = want ? lobbyLookKey(st.backgroundId, time) : '';
+    if (key === this.stage3dKey) return;
+    this.dropStage3d();
+    this.stage3dKey = key;
+    const token = ++this.stage3dToken;
+    this.stage3dState = want ? 'loading' : 'off';
+    this.publish3d();
+    if (!want) return;
+    const { w, h } = viewOf(this);
+    const auto = navigator.webdriver === true;
+    const fx = new URLSearchParams(window.location.search).get('fx');
+    const look = lobbyLook(st.backgroundId, time);
+    void import('./components/lobby3d')
+      .then((m) =>
+        m.Lobby3D.create(w, h, look, {
+          // 解析度至少 2 倍；自動化測試的機器沒有顯示卡，照畫面的倍數
+          pixelRatio: auto ? renderScale.value : Math.min(3, Math.max(2, renderScale.value)),
+          aoRays: auto && fx !== '1' ? 0 : 12,
+          post: fx === '1' || (!auto && fx !== '0'),
+        }),
+      )
+      .then((stage) => {
+        // 等的時候已經換了背景或離開主頁：這一座不要了
+        if (this.stage3dToken !== token) {
+          stage.dispose();
+          return;
+        }
+        stage.render(0);
+        if (this.textures.exists(TEX_LOBBY3D)) this.textures.remove(TEX_LOBBY3D);
+        const cw = stage.canvas.width;
+        const ch = stage.canvas.height;
+        const tex = this.textures.create(TEX_LOBBY3D, stage.canvas, cw, ch);
+        if (!tex) throw new Error('貼圖建立失敗');
+        tex.add('__BASE', 0, 0, 0, cw, ch);
+        this.stage3dTex = tex;
+        this.stage3dDrawn = Date.now();
+        // 先疊在原本畫的背景上面淡入，淡入完再把原本的背景換成只有天氣與色調的那一層
+        const img = (this.stage3dImage = this.add
+          .image(0, 0, TEX_LOBBY3D)
+          .setOrigin(0, 0)
+          .setDisplaySize(w, h)
+          .setDepth(-9.5)
+          .setAlpha(0));
+        const settle = (): void => {
+          if (this.stage3dToken !== token) return;
+          img.setAlpha(1).setDepth(-11);
+          this.stage3d = stage;
+          this.stage3dPending = null;
+          this.stage3dState = 'ready';
+          this.drawBackground();
+          this.publish3d();
+        };
+        this.stage3dPending = stage;
+        if (auto) settle();
+        else this.tweens.add({ targets: img, alpha: 1, duration: 450, onComplete: settle });
+      })
+      .catch((err: unknown) => {
+        console.warn('[lobby3d]', err);
+        if (this.stage3dToken !== token) return;
+        this.stage3dState = 'failed';
+        this.publish3d();
+      });
+  }
+
+  private dropStage3d(): void {
+    if (this.stage3dImage) this.tweens.killTweensOf(this.stage3dImage);
+    this.stage3dImage?.destroy();
+    this.stage3dImage = null;
+    (this.stage3dPending ?? this.stage3d)?.dispose();
+    this.stage3dPending = null;
+    this.stage3d = null;
+    this.stage3dTex = null;
+    if (this.textures.exists(TEX_LOBBY3D)) this.textures.remove(TEX_LOBBY3D);
+  }
+
+  private publish3d(): void {
+    const lobby = window.__WGZ__?.lobby;
+    if (lobby) patchDebug({ lobby: { ...lobby, backdrop3d: this.stage3dState } });
+  }
+
+  /** 高畫質：樹與旗子輕輕晃，一秒重畫十次左右；其他畫質畫一次就好 */
+  update(time: number): void {
+    if (!this.stage3d || !this.stage3dTex) return;
+    const every = lobby3dRedrawMs(getState().settings.quality);
+    if (every <= 0 || Date.now() - this.stage3dDrawn < every) return;
+    this.stage3dDrawn = Date.now();
+    this.stage3d.render(time / 1000);
+    this.stage3dTex.source[0].update();
   }
 
   /** 狗跟著時段的光線染一點顏色，才像是站在場景裡（染一半就好，太重會看不清楚） */
