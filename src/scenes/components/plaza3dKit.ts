@@ -51,7 +51,7 @@ export interface Maps {
   normalMap: THREE_NS.CanvasTexture;
 }
 
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 
 /**
  * 產生一組貼圖：sample 回傳每一點的顏色（0 到 1）與高度（0 到 1），
@@ -121,9 +121,11 @@ const smooth = (a: number, b: number, x: number): number => {
 };
 
 /** 琉璃瓦：一格貼圖是 4 行 4 列的筒瓦，每片顏色略有深淺，瓦溝比較暗 */
-export function roofTileMaps(T: Three): Maps {
-  const base: RGB = [0.05, 0.36, 0.33];
-  const lite: RGB = [0.12, 0.52, 0.47];
+export function roofTileMaps(
+  T: Three,
+  base: RGB = [0.05, 0.36, 0.33],
+  lite: RGB = [0.12, 0.52, 0.47],
+): Maps {
   return makeMaps(T, 256, 5, (u, v) => {
     const cols = 4;
     const rows = 4;
@@ -145,6 +147,49 @@ export function roofTileMaps(T: Three): Maps {
     c = mul(c, 0.82 + 0.3 * n);
     c = mul(c, 0.7 + 0.3 * lap);
     return { c, h };
+  });
+}
+
+/** 0xRRGGBB（螢幕上的顏色）換成計算用的線性顏色 */
+export function rgbOf(hex: number): RGB {
+  const f = (v: number): number => Math.pow(v / 255, 2.2);
+  return [f((hex >> 16) & 255), f((hex >> 8) & 255), f(hex & 255)];
+}
+
+/** 草地／沙地／雪地：灰白底的細顆粒與一叢一叢的深淺，顏色由材質另外上 */
+export function turfMaps(T: Three): Maps {
+  return makeMaps(T, 512, 2.2, (u, v) => {
+    const patch = fbm(u, v, 5, 4);
+    const blade = fbm(u, v * 0.6, 90, 3);
+    const speck = fbm(u + 0.3, v + 0.6, 40, 2);
+    const k = 0.72 + 0.3 * patch + 0.16 * blade - 0.08 * speck;
+    return { c: [k, k, k * 0.98], h: 0.3 * patch + 0.7 * blade };
+  });
+}
+
+/** 粉刷牆：灰白底、很淡的斑駁與刷痕，顏色由材質另外上 */
+export function stuccoMaps(T: Three): Maps {
+  return makeMaps(T, 256, 1.1, (u, v) => {
+    const a = fbm(u, v, 5, 4);
+    const b = fbm(u, v, 80, 3);
+    const k = 0.86 + 0.12 * a + 0.06 * b;
+    return { c: [k, k, k], h: 0.4 + 0.35 * a + 0.25 * b };
+  });
+}
+
+/** 原木：淺色直木紋，一格貼圖是四片木板，顏色由材質另外上 */
+export function woodMaps(T: Three): Maps {
+  return makeMaps(T, 256, 2.4, (u, v) => {
+    const boards = 4;
+    const bx = u * boards;
+    const bi = Math.floor(bx);
+    const fx = bx - bi;
+    const seam = smooth(0.0, 0.06, Math.min(fx, 1 - fx));
+    const warp = fbm(u, v, 4, 3) * 0.05;
+    const grain = fbm(u * 3 + warp + bi * 0.37, v * 0.07, 70, 4);
+    const knot = smooth(0.78, 0.9, fbm(u + bi * 0.21, v, 7, 3));
+    const k = (0.68 + 0.34 * grain) * (0.9 + 0.1 * hash(bi + 5, 3)) * (1 - 0.35 * knot);
+    return { c: mul([1, 0.97, 0.92], k * (0.55 + 0.45 * seam)), h: seam * (0.5 + 0.5 * grain) };
   });
 }
 

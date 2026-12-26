@@ -658,6 +658,8 @@ interface WgzDebugState {
     weather: string;
     /** 庭院裡雨絲、雪花、霧一共幾個會動的東西 */
     weatherMoving: number;
+    /** 屋內或庭院的 3D 背景（T076、T077）：沒開、載入中、好了、這台裝置開不了 */
+    backdrop3d: 'off' | 'loading' | 'ready' | 'failed';
     /** 每個角色手上的傘（順序同 residents）；沒撐是 null */
     umbrellas: (string | null)[];
     residents: string[];
