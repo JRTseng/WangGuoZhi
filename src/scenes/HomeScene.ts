@@ -77,11 +77,13 @@ import { Button } from './components/Button';
 import { drawDogHead } from './components/dogArt';
 import { DogSprite, type DogAction } from './components/DogSprite';
 import {
+  FURN3D_BOX,
   FURNITURE_BOX,
   drawFurniture,
   drawFurnitureFront,
   hasFurnitureFront,
 } from './components/furnitureArt';
+import type { FurnitureStudio } from './components/furniture3d';
 import { makeTapArea } from './components/hitArea';
 import { drawIndoor, drawStyleSwatch, drawYard } from './components/homeArt';
 import { pixelize } from './components/pixelStage';
@@ -151,6 +153,25 @@ const ON_TOP = new Set(['rug', 'picnic', 'cushion']);
  */
 const TEX_YARD = 'yard3d-canvas';
 
+/** 家具的立體模型拍照台（T078）：整個遊戲共用一座，算過的圖留著 */
+let studio: FurnitureStudio | null = null;
+let studioLoading: Promise<FurnitureStudio | null> | null = null;
+function loadStudio(): Promise<FurnitureStudio | null> {
+  // 一格畫成幾個像素：跟著畫面的倍數，但不要大到吃太多記憶體
+  const scale = FURN_SCALE * Math.min(2, Math.max(1.5, renderScale.value));
+  studioLoading ??= import('./components/furniture3d')
+    .then((m) => m.FurnitureStudio.create(scale))
+    .then((made) => {
+      studio = made;
+      return made;
+    })
+    .catch((err: unknown) => {
+      console.warn('[furniture3d]', err);
+      return null;
+    });
+  return studioLoading;
+}
+
 /**
  * 屋內與庭院要不要用 3D 背景（T076、T077）：低畫質不開；網址 home3d=0 關掉、home3d=1 強制打開。
  * 自動化測試的機器沒有顯示卡，預設不開，免得每個測試都變慢。
@@ -192,6 +213,9 @@ export class HomeScene extends Phaser.Scene {
   private yardTex: Phaser.Textures.Texture | null = null;
   private yardState: 'off' | 'loading' | 'ready' | 'failed' = 'off';
   private yardDrawn = 0;
+  /** 家具用不用立體模型（T078），和 3D 背景同一個開關 */
+  private use3d = false;
+  private furnState: 'off' | 'loading' | 'ready' | 'failed' = 'off';
 
   constructor() {
     super('HomeScene');
@@ -243,6 +267,22 @@ export class HomeScene extends Phaser.Scene {
     this.yard3d = null;
     this.yardTex = null;
     this.yardState = 'off';
+    this.use3d = wantYard3d();
+    this.furnState = this.use3d ? (studio ? 'ready' : 'loading') : 'off';
+    if (this.use3d && !studio) {
+      let closed = false;
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        closed = true;
+      });
+      void loadStudio().then((made) => {
+        if (closed) return;
+        if (made) this.upgradePieces();
+        else {
+          this.furnState = 'failed';
+          this.publish();
+        }
+      });
+    }
     if (wantYard3d()) {
       this.startYard3d(style, outdoors ? WEATHER_LOOK[this.weather].tint : 0xffffff);
     }
@@ -294,7 +334,21 @@ export class HomeScene extends Phaser.Scene {
       return c;
     };
     const body = shot((g) => drawFurniture(g, item.id));
-    const front = hasFurnitureFront(item.id) ? shot((g) => drawFurnitureFront(g, item.id)) : null;
+    let front = hasFurnitureFront(item.id) ? shot((g) => drawFurnitureFront(g, item.id)) : null;
+    // 立體模型的圖已經有了就直接換上；前面那一層以模型為準
+    if (this.use3d && studio) {
+      const keys = this.furnKeys(item.id);
+      if (keys) {
+        this.swapArt(body, keys.body);
+        if (keys.front) {
+          front ??= this.add.container(x, y).setScale(FURN_SCALE);
+          this.swapArt(front, keys.front);
+        } else {
+          front?.destroy();
+          front = null;
+        }
+      }
+    }
     body.setSize(96, 84);
     body.setInteractive(
       // 容器的點擊範圍從「大小框」的左上角算起（原點在框的正中央），所以要往下移半個框
@@ -308,6 +362,50 @@ export class HomeScene extends Phaser.Scene {
   }
 
   /** 照位置決定誰蓋住誰：越靠近鏡頭（y 越大）越上面；平面的家具墊在最下面 */
+  /** 一件家具立體模型的圖（貼圖的名字）；還沒算過就現在算。拍照台還沒好或沒有模型是 null */
+  private furnKeys(id: string): { body: string; front: string | null } | null {
+    if (!studio) return null;
+    const body = `furn3d-${id}`;
+    const front = `furn3d-${id}-front`;
+    if (!this.textures.exists(body)) {
+      const made = studio.shot(id);
+      if (!made) return null;
+      this.textures.addCanvas(body, made.body);
+      if (made.front) this.textures.addCanvas(front, made.front);
+    }
+    return { body, front: this.textures.exists(front) ? front : null };
+  }
+
+  /** 把容器裡原本畫的家具換成立體模型的圖 */
+  private swapArt(c: Phaser.GameObjects.Container, key: string): void {
+    c.removeAll(true);
+    c.add(
+      this.add
+        .image(FURN3D_BOX.x, FURN3D_BOX.y, key)
+        .setOrigin(0, 0)
+        .setDisplaySize(FURN3D_BOX.width, FURN3D_BOX.height),
+    );
+  }
+
+  /** 拍照台好了以後，把已經擺出來的家具都換成立體模型 */
+  private upgradePieces(): void {
+    for (const p of this.pieces) {
+      const keys = this.furnKeys(p.item.id);
+      if (!keys) continue;
+      this.swapArt(p.body, keys.body);
+      if (keys.front) {
+        p.front ??= this.add.container(p.x, p.y).setScale(FURN_SCALE);
+        this.swapArt(p.front, keys.front);
+      } else {
+        p.front?.destroy();
+        p.front = null;
+      }
+      this.layer(p);
+    }
+    this.furnState = 'ready';
+    this.publish();
+  }
+
   private layer(p: Piece): void {
     p.body.setPosition(p.x, p.y).setDepth(FLAT.has(p.item.id) ? -5 + p.y / 1000 : p.y);
     p.front?.setPosition(p.x, p.y).setDepth(p.y + 0.6);
@@ -1083,11 +1181,29 @@ export class HomeScene extends Phaser.Scene {
         const r = grid[i];
         const on = placed.includes(f.id);
         const c = cell(r, on, () => change(toggleFurniture(getState(), faction, f.id)));
-        const g = this.add
-          .graphics()
-          .setPosition(26, r.height - 5)
-          .setScale(0.27);
-        drawFurniture(g, f.id);
+        const keys = this.use3d ? this.furnKeys(f.id) : null;
+        let g: Phaser.GameObjects.GameObject;
+        if (keys) {
+          // 立體模型的小圖；有前面那一層的（泳池的水、紙箱的前板）疊上去才完整
+          const k = 0.27;
+          const thumb = (key: string): Phaser.GameObjects.Image =>
+            this.add
+              .image(26 + FURN3D_BOX.x * k, r.height - 5 + FURN3D_BOX.y * k, key)
+              .setOrigin(0, 0)
+              .setDisplaySize(FURN3D_BOX.width * k, FURN3D_BOX.height * k);
+          g = thumb(keys.body);
+          if (keys.front) {
+            c.add(g);
+            g = thumb(keys.front);
+          }
+        } else {
+          const drawn = this.add
+            .graphics()
+            .setPosition(26, r.height - 5)
+            .setScale(0.27);
+          drawFurniture(drawn, f.id);
+          g = drawn;
+        }
         c.add([g, addText(this, 54, r.height / 2, f.name, 13, COLORS.ink, on).setOrigin(0, 0.5)]);
         cells.push({ id: f.id, on, rect: r });
       });
@@ -1233,6 +1349,7 @@ export class HomeScene extends Phaser.Scene {
         weather: this.weather,
         weatherMoving: this.weatherMoving,
         backdrop3d: this.yardState,
+        furniture3d: this.furnState,
         umbrellas: this.pets.map((p) =>
           this.area === 'yard' ? homeUmbrella(this.weather, p.mode === 'use') : null,
         ),
