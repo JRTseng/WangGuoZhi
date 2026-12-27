@@ -1,3 +1,4 @@
+import { prewarmBattleBackdrop } from './components/battleBackdrop';
 import { bondView, whisperView } from '../logic/bond';
 import Phaser from 'phaser';
 import { COLORS, FONT_FAMILY } from '../config';
@@ -113,8 +114,11 @@ export class ExpeditionScene extends Phaser.Scene {
     }
     const stage = this.stage;
     // 選隊伍沒有場景圖，但雨聲接著出征地圖下下去（T057）
-    startFieldWeather(findRegionOfStage(stage.id)?.theme ?? 'slope');
+    const theme = findRegionOfStage(stage.id)?.theme ?? 'slope';
+    startFieldWeather(theme);
     const { w, h, landscape } = viewOf(this);
+    // 戰鬥的 3D 背景（T080）趁選隊伍的時候先蓋，進戰鬥就不用等
+    prewarmBattleBackdrop(this, theme, w, h);
     this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
     const brief = `${costText()}・建議戰力 ${stage.recommendedPower}・可上陣 ${this.max} 隻`;
     // 橫式標題列右邊還要放體力與次數，只留關卡名與上陣數（建議戰力在左欄）

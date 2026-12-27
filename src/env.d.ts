@@ -804,6 +804,8 @@ interface WgzDebugState {
     /** 戰場的天氣（T057）與背景裡有幾個會動的東西 */
     weather: string;
     backgroundMoving: number;
+    /** 戰鬥的 3D 背景（T080）：沒開、載入中、好了、這台裝置開不了 */
+    backdrop3d: 'off' | 'loading' | 'ready' | 'failed';
     /** 打完才知道勝負（T023 起一步一步打），還在打的時候是 null */
     win: boolean | null;
     /** playing：播放中；result：已顯示結算 */

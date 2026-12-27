@@ -29,7 +29,7 @@ export class Lobby3D extends Yard3D {
     maxYaw: 0,
     pitch: { min: -3, base: -3, max: -3 },
   };
-  private look!: LobbyLook;
+  protected look!: LobbyLook;
 
   static override async create(
     w: number,
@@ -39,16 +39,21 @@ export class Lobby3D extends Yard3D {
   ): Promise<Lobby3D> {
     const T = await import('three');
     const stage = new Lobby3D(T, w, h, o.pixelRatio);
-    stage.look = look;
+    stage.adopt(look, 'lobby');
+    return Stage3D.boot(stage, o);
+  }
+
+  /** 照這張背景的樣子設定：遠景、太陽、光影快取的名字（戰場 T080 也用這一套） */
+  protected adopt(look: LobbyLook, bake: string): void {
+    this.look = look;
     // 城牆自己蓋（見 cityWall），後面再接庭院那套的遠山
     const city = look.backdrop === 'city';
-    stage.style = city ? { ...look, backdrop: 'hills' } : look;
+    this.style = city ? { ...look, backdrop: 'hills' } : look;
     // 會算角落陰影的零件：有城牆的和沒有的各算一次
-    stage.bakeKey = city ? 'lobby-city' : 'lobby';
-    stage.farShift = look.backdrop === 'clouds' ? -58 : -34;
-    stage.sunAt = look.night ? [-50, 58, -260] : [-26, 27, -150];
-    stage.vignette = 0.28;
-    return Stage3D.boot(stage, o);
+    this.bakeKey = city ? `${bake}-city` : bake;
+    this.farShift = look.backdrop === 'clouds' ? -58 : -34;
+    this.sunAt = look.night ? [-50, 58, -260] : [-26, 27, -150];
+    this.vignette = 0.28;
   }
 
   protected override build(): void {
@@ -83,7 +88,7 @@ export class Lobby3D extends Yard3D {
   }
 
   /** 石燈是照庭院的大小做的；主頁角色比較大，放大一點才相稱 */
-  private lamp(x: number, z: number): void {
+  protected lamp(x: number, z: number): void {
     const before = this.scene.children.length;
     this.stoneLamp(x, z);
     this.scene.children[before]?.scale.setScalar(1.25);
@@ -199,7 +204,7 @@ export class Lobby3D extends Yard3D {
   }
 
   /** 汪都與主城：遠遠一道城牆，三座城樓（中間那座最大、有城門） */
-  private cityWall(): void {
+  protected cityWall(): void {
     const T = this.T;
     const look = this.look;
     const z = -86;
@@ -248,6 +253,27 @@ export class Lobby3D extends Yard3D {
 
   /** 矮樹叢與小花：圓台後面、石板路兩邊、牌樓與涼亭腳下 */
   private shrubs(): void {
+    this.shrubClumps([
+      [-9.6, -18, 6, 8, 0.55],
+      [6.6, -19.5, 5, 7, 0.55],
+      [-3.6, -20.4, 3, 4, 0.5],
+      [GATE[0] - 8, GATE[2] + 1, 7, 8, 0.9],
+      [GATE[0] + 8.5, GATE[2] + 1, 8, 8, 0.9],
+      [PAVILION[0] - 8, PAVILION[2] + 5, 6, 6, 0.9],
+      [PAVILION[0] + 7.5, PAVILION[2] + 5.5, 5, 6, 0.9],
+      [19, -30, 9, 8, 0.8],
+      [-22, -30, 10, 9, 0.8],
+      [-36, -42, 14, 9, 1.1],
+      [36, -44, 14, 9, 1.1],
+      [-10, -62, 16, 8, 1.2],
+      [22, -66, 16, 8, 1.2],
+    ]);
+  }
+
+  /** 一叢一叢的矮樹與小花：每一叢是 [中心 x、z、散多開、幾顆、多大] */
+  protected shrubClumps(
+    clumps: readonly (readonly [number, number, number, number, number])[],
+  ): void {
     const T = this.T;
     const look = this.look;
     let k = 9091;
@@ -285,19 +311,7 @@ export class Lobby3D extends Yard3D {
         }
       }
     };
-    clump(-9.6, -18, 6, 8, 0.55);
-    clump(6.6, -19.5, 5, 7, 0.55);
-    clump(-3.6, -20.4, 3, 4, 0.5);
-    clump(GATE[0] - 8, GATE[2] + 1, 7, 8, 0.9);
-    clump(GATE[0] + 8.5, GATE[2] + 1, 8, 8, 0.9);
-    clump(PAVILION[0] - 8, PAVILION[2] + 5, 6, 6, 0.9);
-    clump(PAVILION[0] + 7.5, PAVILION[2] + 5.5, 5, 6, 0.9);
-    clump(19, -30, 9, 8, 0.8);
-    clump(-22, -30, 10, 9, 0.8);
-    clump(-36, -42, 14, 9, 1.1);
-    clump(36, -44, 14, 9, 1.1);
-    clump(-10, -62, 16, 8, 1.2);
-    clump(22, -66, 16, 8, 1.2);
+    for (const c of clumps) clump(...c);
     this.many(
       new T.IcosahedronGeometry(1, 1),
       this.flat(0xffffff, 0.95, {}, false),
