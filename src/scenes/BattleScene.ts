@@ -49,6 +49,11 @@ import { headScale } from '../logic/dogSize';
 import { makeTapArea } from './components/hitArea';
 import { ResultPanel } from './components/ResultPanel';
 import { Scenery } from './components/Scenery';
+import {
+  battleBackdropWanted,
+  buildBattleBackdrop,
+  readyBattleBackdrop,
+} from './components/battleBackdrop';
 import { pixelize } from './components/pixelStage';
 import { playSfx } from './components/audio';
 import { autoNextOption, nextLabel, openMap, planNext, startNext } from './components/nextStage';
@@ -152,6 +157,8 @@ export class BattleScene extends Phaser.Scene {
   private ultCount = 0;
   private weather: Weather = 'clear';
   private sceneryMoving = 0;
+  /** 3D 背景（T080）：沒開、載入中、好了、這台裝置開不了 */
+  private backdrop3d: 'off' | 'loading' | 'ready' | 'failed' = 'off';
   private lastVoiceCue: string | null = null;
 
   constructor() {
@@ -257,16 +264,53 @@ export class BattleScene extends Phaser.Scene {
     const theme = findRegionOfStage(this.stage!.id)?.theme ?? 'slope';
     // 天氣（T057）：和主頁同一次抽的結果，雨絲雪花在角色後面；只是外觀，不影響勝負
     this.weather = startFieldWeather(theme);
-    const scenery = new Scenery(
-      this,
-      { x: 0, y: 0, width: w, height: h },
-      theme,
-      getState().settings.quality,
-      landscape ? 0.45 : 0.4,
-      'day',
-      this.weather,
-    ).setDepth(-10);
+    const area = { x: 0, y: 0, width: w, height: h };
+    const quality = getState().settings.quality;
+    const horizon = landscape ? 0.45 : 0.4;
+    // 3D 的戰場（T080）畫好了：原本那一層只留天氣與色調，蓋在 3D 圖上面
+    const laid = (key: string): Scenery => {
+      this.add.image(0, 0, key).setOrigin(0, 0).setDisplaySize(w, h).setDepth(-11);
+      this.backdrop3d = 'ready';
+      return new Scenery(this, area, theme, quality, horizon, 'day', this.weather, {
+        shadeTime: 'day',
+      }).setDepth(-10);
+    };
+    const want = battleBackdropWanted();
+    const ready = want ? readyBattleBackdrop(this, theme, w, h) : null;
+    this.backdrop3d = want ? 'loading' : 'off';
+    let scenery = ready
+      ? laid(ready)
+      : new Scenery(this, area, theme, quality, horizon, 'day', this.weather).setDepth(-10);
     this.sceneryMoving = scenery.moving;
+    if (want && !ready) {
+      // 還沒畫好：先用原本畫的背景開打，好了再淡入換上去
+      buildBattleBackdrop(this, theme, w, h)
+        .then((key) => {
+          if (!this.sys.isActive() || !scenery.active) return;
+          const fade = this.add
+            .image(0, 0, key)
+            .setOrigin(0, 0)
+            .setDisplaySize(w, h)
+            .setDepth(-9.5)
+            .setAlpha(0);
+          const settle = (): void => {
+            if (!scenery.active) return;
+            fade.destroy();
+            scenery.destroy();
+            scenery = laid(key);
+            this.sceneryMoving = scenery.moving;
+            this.sync();
+          };
+          if (navigator.webdriver === true) settle();
+          else this.tweens.add({ targets: fade, alpha: 1, duration: 450, onComplete: settle });
+        })
+        .catch((err: unknown) => {
+          console.warn('[battle3d]', err);
+          if (!this.sys.isActive()) return;
+          this.backdrop3d = 'failed';
+          this.sync();
+        });
+    }
     // 壓暗一點，讓角色與數字清楚（下雨本來就暗，少壓一點）
     this.add
       .rectangle(0, 0, w, h, 0x000000, battleShade(this.weather))
@@ -904,6 +948,7 @@ export class BattleScene extends Phaser.Scene {
         stageId: this.stage!.id,
         weather: this.weather,
         backgroundMoving: this.sceneryMoving,
+        backdrop3d: this.backdrop3d,
         win: this.record ? this.record.win : null,
         phase: this.phase,
         speed: this.speed,
