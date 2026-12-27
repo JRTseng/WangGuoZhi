@@ -24,6 +24,19 @@ async function closeResult(page: Page, firstClear: boolean) {
   await waitScene(page, 'CampaignScene');
 }
 
+/**
+ * 打過的關卡還差幾顆星才全部三星，換成少拿的骨頭幣（一顆 5，T070）。
+ * 這個測試不固定亂數，偶爾會有夥伴倒下只拿兩星；骨頭幣的數字要照實際拿到的星星算。
+ */
+async function starShortfall(page: Page, stages: number): Promise<number> {
+  const got = await page.evaluate(() => {
+    const file = JSON.parse(localStorage.getItem('wgz-save') ?? '{}');
+    const stars: Record<string, number> = file.state?.stageStars ?? {};
+    return Object.values(stars).reduce((a, b) => a + b, 0);
+  });
+  return (stages * 3 - got) * 5;
+}
+
 /** 在地圖打開某一關的選隊伍畫面 */
 async function openStage(page: Page, nodeIndex: number) {
   await tap(page, (await wgz(page)).map!.nodes[nodeIndex]);
@@ -57,7 +70,9 @@ test('體力與每日次數：打 3 次用完次數、體力打完要等，骨�
   await openStage(page, 0);
   let s = await wgz(page);
   expect(s.stamina).toEqual({ value: 40, max: 100 });
-  expect(s.resources).toEqual({ food: 1200 + 360, bones: 80 }); // 含第一次過關三星 +15（T070）
+  // 含第一次過關的星星（三星 +15，T070）
+  const short1 = await starShortfall(page, 1);
+  expect(s.resources).toEqual({ food: 1200 + 360, bones: 80 - short1 });
   let e = s.expeditionPanel!;
   expect(e.runsLeft).toBe(0);
   expect(e.confirmButton!.enabled).toBe(false);
@@ -81,7 +96,7 @@ test('體力與每日次數：打 3 次用完次數、體力打完要等，骨�
   await tap(page, (await wgz(page)).shop!.cancel);
   await page.waitForFunction(() => !window.__WGZ__?.shop);
   s = await wgz(page);
-  expect(s.resources!.bones).toBe(65);
+  expect(s.resources!.bones).toBe(65 - short1);
   e = s.expeditionPanel!;
   expect(e).toMatchObject({ runsLeft: 1, buyButton: null });
   expect(e.confirmButton).toMatchObject({ label: '開戰！', enabled: true });
@@ -123,7 +138,7 @@ test('體力與每日次數：打 3 次用完次數、體力打完要等，骨�
   await tap(page, shop.cancel);
   await page.waitForFunction(() => !window.__WGZ__?.shop);
   s = await wgz(page);
-  expect(s.resources!.bones).toBe(54);
+  expect(s.resources!.bones).toBe(54 - (await starShortfall(page, 2)));
   // 買的可以超過上限
   expect(s.stamina).toEqual({ value: 180, max: 100 });
   expect(s.expeditionPanel!.confirmButton).toMatchObject({ label: '開戰！', enabled: true });
