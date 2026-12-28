@@ -187,6 +187,12 @@ export abstract class Stage3D {
     return { x: sx, y: sy, unit: Math.max(1, sy - hy) };
   }
 
+  /** 空間裡的一點（世界座標）在畫面上的位置 */
+  projectPoint(x: number, y: number, z: number): { x: number; y: number } {
+    const p = this.tmp.set(x, y, z).project(this.camera);
+    return { x: ((p.x + 1) / 2) * this.w, y: ((1 - p.y) / 2) * this.h };
+  }
+
   /** 畫一格；t 是秒，動態關掉時傳 0 就不會動 */
   render(t: number): void {
     for (const m of this.moving) m(t);
