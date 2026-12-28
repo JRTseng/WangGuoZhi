@@ -432,6 +432,8 @@ interface WgzDebugState {
   tower?: {
     /** 這個畫面的天氣（T057） */
     weather: string;
+    /** 3D 背景（T081）：off 沒開、loading 還在蓋、ready 換上去了、failed 這台開不了 */
+    backdrop3d: 'off' | 'loading' | 'ready' | 'failed';
     open: boolean;
     floor: number;
     last: number;

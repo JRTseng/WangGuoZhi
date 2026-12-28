@@ -5,6 +5,7 @@ import { findRegionOfStage } from '../data/regions';
 import { TOWER_FLOORS, isGuardFloor, towerStage } from '../data/tower';
 import { formatAmount } from '../logic/format';
 import type { Rect } from '../logic/layout';
+import { tierMarks, towerRect } from '../logic/towerLook';
 import { perkText } from '../logic/levelSkills';
 import { rewardText } from '../logic/quests';
 import {
@@ -20,6 +21,12 @@ import { Button } from './components/Button';
 import { playSfx } from './components/audio';
 import { drawDogHead } from './components/dogArt';
 import { Scenery } from './components/Scenery';
+import {
+  buildTowerBackdrop,
+  readyTowerBackdrop,
+  towerBackdropWanted,
+  type TowerBackdrop,
+} from './components/towerBackdrop';
 import { addText, drawHeader, patchDebug, resetDebug, startFieldWeather, viewOf } from './ui';
 import { fieldWeatherSuffix, type Weather } from '../logic/weather';
 
@@ -36,6 +43,10 @@ export class TowerScene extends Phaser.Scene {
   private body!: Phaser.GameObjects.Container;
   private toast: Phaser.GameObjects.Text | null = null;
   private weather: Weather = 'clear';
+  /** 3D 背景（T081）：off 沒開、loading 還在蓋、ready 換上去了、failed 這台開不了 */
+  private backdrop3d: 'off' | 'loading' | 'ready' | 'failed' = 'off';
+  /** 3D 的塔十格在畫面上的位置；還沒換上去是 null，塔照舊用畫的 */
+  private tiers3d: TowerBackdrop['tiers'] | null = null;
 
   constructor() {
     super('TowerScene');
@@ -51,8 +62,56 @@ export class TowerScene extends Phaser.Scene {
     const showing = towerStage(next || TOWER_FLOORS)!;
     const theme = findRegionOfStage(showing.id)?.theme ?? 'cloud';
     this.weather = startFieldWeather(theme);
-    new Scenery(this, { x: 0, y: 0, width: w, height: h }, theme, 'low', 0.4, 'day', this.weather);
-    this.add.rectangle(0, 0, w, h, 0xf4e9d8, 0.45).setOrigin(0, 0);
+    const area = { x: 0, y: 0, width: w, height: h };
+    // 3D 的塔（T081）畫好了：原本那一層只留天氣與色調，蓋在 3D 圖上面
+    const lay = (b: TowerBackdrop): void => {
+      this.add.image(0, 0, b.key).setOrigin(0, 0).setDisplaySize(w, h).setDepth(-11);
+      new Scenery(this, area, theme, 'low', 0.4, 'day', this.weather, {
+        shadeTime: 'day',
+      }).setDepth(-10);
+      this.tiers3d = b.tiers;
+      this.backdrop3d = 'ready';
+    };
+    const rect = towerRect(w, h, BAR);
+    const focus = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    const want = towerBackdropWanted();
+    const ready = want ? readyTowerBackdrop(this, theme, w, h, focus) : null;
+    this.tiers3d = null;
+    this.backdrop3d = want ? 'loading' : 'off';
+    if (ready) lay(ready);
+    else {
+      const flat = new Scenery(this, area, theme, 'low', 0.4, 'day', this.weather).setDepth(-10);
+      const veil = this.add.rectangle(0, 0, w, h, 0xf4e9d8, 0.45).setOrigin(0, 0).setDepth(-9);
+      if (want) {
+        // 還沒畫好：先用原本畫的背景與塔，好了再淡入換上去
+        buildTowerBackdrop(this, theme, w, h, focus)
+          .then((b) => {
+            if (!this.sys.isActive() || !flat.active) return;
+            const fade = this.add
+              .image(0, 0, b.key)
+              .setOrigin(0, 0)
+              .setDisplaySize(w, h)
+              .setDepth(-8.5)
+              .setAlpha(0);
+            const settle = (): void => {
+              if (!flat.active) return;
+              fade.destroy();
+              flat.destroy();
+              veil.destroy();
+              lay(b);
+              this.render();
+            };
+            if (navigator.webdriver === true) settle();
+            else this.tweens.add({ targets: fade, alpha: 1, duration: 450, onComplete: settle });
+          })
+          .catch((err: unknown) => {
+            console.warn('[tower3d]', err);
+            if (!this.sys.isActive()) return;
+            this.backdrop3d = 'failed';
+            this.render();
+          });
+      }
+    }
     const back = drawHeader(
       this,
       `登天塔${fieldWeatherSuffix(this.weather)}`,
@@ -76,12 +135,12 @@ export class TowerScene extends Phaser.Scene {
     this.body.removeAll(true);
 
     // ---- 左邊：塔 ----
-    const towerW = Math.min(240, w * 0.3);
-    const towerRect: Rect = { x: 20, y: BAR + 12, width: towerW, height: h - BAR - 24 };
-    this.drawTower(towerRect, t.floor);
+    const tr = towerRect(w, h, BAR);
+    if (this.tiers3d) this.markTower(this.tiers3d, t.floor);
+    else this.drawTower(tr, t.floor);
 
     // ---- 右邊：資訊 ----
-    const px = towerRect.x + towerRect.width + 16;
+    const px = tr.x + tr.width + 16;
     const pw = w - px - 20;
     const card: Rect = { x: px, y: BAR + 12, width: pw, height: h - BAR - 24 };
     const g = this.add.graphics();
@@ -200,6 +259,7 @@ export class TowerScene extends Phaser.Scene {
       resources: { ...st.resources },
       tower: {
         weather: this.weather,
+        backdrop3d: this.backdrop3d,
         open,
         floor: t.floor,
         last: t.last,
@@ -211,6 +271,45 @@ export class TowerScene extends Phaser.Scene {
         sweepTo: plan?.to ?? 0,
       },
     });
+  }
+
+  /** 3D 的塔（T081）：塔已經在背景裡，這裡只在每一格上標層數；爬過的金色、正在爬的有進度 */
+  private markTower(tiers: TowerBackdrop['tiers'], floor: number): void {
+    const g = this.add.graphics();
+    this.body.add(g);
+    for (const m of tierMarks(floor)) {
+      const at = tiers[m.tier];
+      if (!at) continue;
+      const here = m.state === 'here';
+      const pw = here ? 58 : m.state === 'done' ? 44 : 30;
+      const ph = 16;
+      const x = at.x - pw / 2;
+      const y = at.y - ph / 2;
+      if (m.state === 'todo') {
+        g.fillStyle(0x2a2420, 0.6);
+        g.fillRoundedRect(x, y, pw, ph, 8);
+      } else {
+        g.fillStyle(here ? 0xfff3d0 : 0xf2c14e, 0.96);
+        g.fillRoundedRect(x, y, pw, ph, 8);
+        if (here && m.progress > 0) {
+          g.fillStyle(0xf2c14e, 1);
+          g.fillRoundedRect(x, y, Math.max(ph, pw * m.progress), ph, 8);
+        }
+        g.lineStyle(1.5, GOLD, 1);
+        g.strokeRoundedRect(x, y, pw, ph, 8);
+      }
+      this.body.add(
+        addText(
+          this,
+          at.x,
+          at.y,
+          m.label,
+          11,
+          m.state === 'todo' ? '#ffffff' : COLORS.ink,
+          m.state !== 'todo',
+        ).setOrigin(0.5),
+      );
+    }
   }
 
   /** 一座十層的塔代表一百層：每一格十層，爬過的亮起來，現在這一格標出層數 */
