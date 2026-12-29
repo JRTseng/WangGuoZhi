@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { COLORS } from '../config';
-import { REGIONS, chapterName, type StageData } from '../data/regions';
+import { REGIONS, chapterName, type StageData, type ThemeId } from '../data/regions';
 import { RESOURCE_LABELS, type Resources } from '../data/resources';
 import { ROW_NAMES } from '../logic/battle';
 import { formatAmount } from '../logic/format';
@@ -16,6 +16,8 @@ import { getState, setState, tick, timeOptions } from '../state/store';
 import { drawDogHead } from './components/dogArt';
 import { makeTapArea } from './components/hitArea';
 import { Scenery } from './components/Scenery';
+import { buildMapBackdrop, mapBackdropWanted, readyMapBackdrop } from './components/mapBackdrop';
+import { mapLook, mapVeil } from '../logic/mapLook';
 import {
   addText,
   drawHeader,
@@ -25,7 +27,7 @@ import {
   startFieldWeather,
   viewOf,
 } from './ui';
-import { fieldWeatherSuffix } from '../logic/weather';
+import { fieldWeatherSuffix, type Weather } from '../logic/weather';
 import { chapterStars, starHint, starText, stageStars } from '../logic/stageStars';
 import {
   chestRewardText,
@@ -61,6 +63,8 @@ export class CampaignScene extends Phaser.Scene {
   private chapter = 0;
   private modal: Phaser.GameObjects.Container | null = null;
   private toast: Phaser.GameObjects.Text | null = null;
+  /** 3D 背景（T082）：沒開、載入中、好了、這台裝置開不了 */
+  private backdrop3d: 'off' | 'loading' | 'ready' | 'failed' = 'off';
 
   constructor() {
     super('CampaignScene');
@@ -82,16 +86,11 @@ export class CampaignScene extends Phaser.Scene {
 
     // 天氣（T057）：和主頁同一次抽的結果；地圖是不會動的圖，雨絲雪花也是靜止的
     const weather = startFieldWeather(region.theme);
-    new Scenery(
-      this,
-      { x: 0, y: 0, width: w, height: h },
-      region.theme,
-      'low',
-      landscape ? 0.45 : 0.3,
-      'day',
-      weather,
-    );
-    this.add.rectangle(0, 0, w, h, 0xf4e9d8, 0.35).setOrigin(0, 0);
+    const horizon = landscape ? 0.45 : 0.3;
+    const sky: Rect = { x: 0, y: 0, width: w, height: h };
+    const flat = new Scenery(this, sky, region.theme, 'low', horizon, 'day', weather).setDepth(-10);
+    const veil = this.add.rectangle(0, 0, w, h, 0xf4e9d8, 0.35).setOrigin(0, 0).setDepth(-9);
+    this.backdrop3d = 'off';
 
     const back = drawHeader(
       this,
@@ -155,6 +154,7 @@ export class CampaignScene extends Phaser.Scene {
       ? { x: 70, y: tabY + tabH + 70, width: w - 140, height: h - (tabY + tabH + 70) - 70 }
       : { x: 50, y: tabY + tabH + 160, width: w - 100, height: h - (tabY + tabH + 160) - 70 };
     const pts = layoutPath(region.stages.length, area, landscape);
+    this.layBackdrop(region.theme, pts, weather, flat, veil);
     const states = region.stages.map((s) => stageNodeState(st, s.id));
 
     const path = this.add.graphics();
@@ -228,9 +228,75 @@ export class CampaignScene extends Phaser.Scene {
         nodes,
         stagePanel: null,
         weather,
+        backdrop3d: this.backdrop3d,
         chest: { ...chest0, toast: '' },
       },
     });
+  }
+
+  /**
+   * 3D 背景（T082）：行軍路線蓋在每一關的圓點底下。畫好的圖留著就直接用；
+   * 還沒畫好先用原本畫的背景，好了淡入換上去；這台裝置開不了 3D 就一直用原本的。
+   */
+  private layBackdrop(
+    theme: ThemeId,
+    pts: { x: number; y: number }[],
+    weather: Weather,
+    flat: Scenery,
+    veil: Phaser.GameObjects.Rectangle,
+  ): void {
+    if (!mapBackdropWanted()) return;
+    const { w, h } = viewOf(this);
+    const mark = (state: 'loading' | 'ready' | 'failed'): void => {
+      this.backdrop3d = state;
+      const map = window.__WGZ__?.map;
+      if (map) patchDebug({ map: { ...map, backdrop3d: state } });
+    };
+    const lay = (key: string): void => {
+      this.add.image(0, 0, key).setOrigin(0, 0).setDisplaySize(w, h).setDepth(-11);
+      // 原本那一層只留天氣與色調，蓋在 3D 圖上面；米白色那層蓋薄一點
+      const look = mapLook(theme);
+      new Scenery(this, { x: 0, y: 0, width: w, height: h }, theme, 'low', 0.45, 'day', weather, {
+        shadeTime: 'day',
+      }).setDepth(-10);
+      flat.destroy();
+      veil.setFillStyle(0xf4e9d8, mapVeil(look.night));
+      mark('ready');
+    };
+    const ready = readyMapBackdrop(this, theme, w, h, pts);
+    if (ready) {
+      lay(ready);
+      return;
+    }
+    this.backdrop3d = 'loading';
+    buildMapBackdrop(this, theme, w, h, pts)
+      .then((key) => {
+        if (!this.sys.isActive() || !flat.active) return;
+        if (navigator.webdriver === true) {
+          lay(key);
+          return;
+        }
+        const fade = this.add
+          .image(0, 0, key)
+          .setOrigin(0, 0)
+          .setDisplaySize(w, h)
+          .setDepth(-8.5)
+          .setAlpha(0);
+        this.tweens.add({
+          targets: fade,
+          alpha: 1,
+          duration: 450,
+          onComplete: () => {
+            if (!flat.active) return;
+            fade.destroy();
+            lay(key);
+          },
+        });
+      })
+      .catch((err: unknown) => {
+        console.warn('[map3d]', err);
+        if (this.sys.isActive()) mark('failed');
+      });
   }
 
   private drawSegment(

@@ -961,6 +961,8 @@ interface WgzDebugState {
 
   /** 出征地圖 */
   map?: {
+    /** 3D 背景（T082） */
+    backdrop3d?: 'off' | 'loading' | 'ready' | 'failed';
     chapter: number;
     chapters: ({ id: string; unlocked: boolean } & WgzRect)[];
     nodes: ({
