@@ -137,7 +137,7 @@ export class Battle3D extends Lobby3D {
   }
 
   /** 泥土的顏色：照這一章的地面調，和地面要分得出來（亮的地面路深一點，暗的地面路亮一點） */
-  private dirt(): number {
+  protected dirt(): number {
     const look = this.look;
     if (look.snowy) return 0xc9d3de;
     const g = look.ground[0];
@@ -148,6 +148,21 @@ export class Battle3D extends Lobby3D {
 
   /** 中間那條踩出來的土路：從鏡頭腳下彎到營門，越遠越窄一點 */
   private road(): void {
+    this.dirtRoad([
+      [2.6, 10, 5.6],
+      [-0.8, -6, 5.2],
+      [1.8, -22, 4.8],
+      [-0.9, -37, 4.4],
+      [0, FENCE_Z, 4],
+      [1.6, FENCE_Z - 26, 3.6],
+    ]);
+  }
+
+  /**
+   * 沿著平滑的曲線鋪一條土路；pts 每一點是 [x, z, 路寬]。
+   * 邊上再鋪一條寬一點、半透明的，邊緣才不會太硬。出征地圖（T082）也用這個。
+   */
+  protected dirtRoad(pts: readonly (readonly [number, number, number])[], steps = 48): void {
     const T = this.T;
     const mat = new T.MeshStandardMaterial({ color: this.dirt(), roughness: 1 });
     const edge = new T.MeshStandardMaterial({
@@ -156,17 +171,8 @@ export class Battle3D extends Lobby3D {
       transparent: true,
       opacity: 0.45,
     });
-    const pts: [number, number, number][] = [
-      [2.6, 10, 5.6],
-      [-0.8, -6, 5.2],
-      [1.8, -22, 4.8],
-      [-0.9, -37, 4.4],
-      [0, FENCE_Z, 4],
-      [1.6, FENCE_Z - 26, 3.6],
-    ];
-    // 沿著平滑的曲線鋪一條帶子，邊上再鋪一條寬一點、半透明的，邊緣才不會太硬
     const curve = new T.CatmullRomCurve3(pts.map(([x, z]) => new T.Vector3(x, 0, z)));
-    const N = 48;
+    const N = steps;
     const ribbon = (extra: number, y: number, m: THREE_NS.Material): void => {
       const pos: number[] = [];
       const idx: number[] = [];
@@ -307,7 +313,7 @@ export class Battle3D extends Lobby3D {
   }
 
   /** 火盆：三腳架上一個鐵盆，晚上會亮 */
-  private brazier(x: number, z: number): void {
+  protected brazier(x: number, z: number): void {
     const T = this.T;
     const night = this.look.night;
     const g = new T.Group();
@@ -347,7 +353,7 @@ export class Battle3D extends Lobby3D {
   }
 
   /** 戰鼓：木架上橫放一面紅色的大鼓 */
-  private drum(x: number, z: number): void {
+  protected drum(x: number, z: number): void {
     const T = this.T;
     const g = new T.Group();
     g.position.set(x, 0, z);
@@ -390,7 +396,7 @@ export class Battle3D extends Lobby3D {
   }
 
   /** 兵器架：橫木上靠著幾支長槍與一面圓盾 */
-  private rack(x: number, z: number): void {
+  protected rack(x: number, z: number): void {
     const T = this.T;
     const g = new T.Group();
     g.position.set(x, 0, z);
@@ -433,7 +439,7 @@ export class Battle3D extends Lobby3D {
   }
 
   /** 營帳：圓錐頂的布帳，一圈布牆，門簾掀開，頂上一面小旗 */
-  private tent(x: number, z: number, scale: number, turn: number): void {
+  protected tent(x: number, z: number, scale: number, turn: number): void {
     const T = this.T;
     const look = this.look;
     const g = new T.Group();
@@ -476,7 +482,7 @@ export class Battle3D extends Lobby3D {
   }
 
   /** 瞭望台：四根斜柱撐起一個有欄杆的平台，上面一個小屋頂，旁邊一把梯子 */
-  private watchtower(x: number, z: number): void {
+  protected watchtower(x: number, z: number): void {
     const T = this.T;
     const look = this.look;
     const g = new T.Group();
