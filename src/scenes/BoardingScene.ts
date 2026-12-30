@@ -1,5 +1,7 @@
 import { wt } from '../data/worldText';
 import Phaser from 'phaser';
+import { layDrillBackdrop } from './components/drillBackdrop';
+import { drillLook, drillVeil } from '../logic/drillLook';
 import { COLORS } from '../config';
 import { DOGS, type DogData } from '../data/dogs';
 import {
@@ -71,7 +73,11 @@ export class BoardingScene extends Phaser.Scene {
     this.mask = null;
     const { w, h, landscape } = viewOf(this);
     this.landscape = landscape;
-    this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
+    const bg = this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
+    // 3D 背景（T083）：和訓練場同一張練武場
+    layDrillBackdrop(this, 'yard', null, () =>
+      bg.setFillStyle(COLORS.background, drillVeil(drillLook(getState().backgroundId).night)),
+    );
     const back = drawHeader(this, '板凳寄宿', () => this.scene.start('TrainingScene'));
     this.fixed = this.add.container(0, 0);
     this.rows = this.add.container(0, 0);
