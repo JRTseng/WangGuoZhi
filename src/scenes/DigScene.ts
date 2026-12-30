@@ -1,5 +1,6 @@
 import { wt } from '../data/worldText';
 import Phaser from 'phaser';
+import { layDrillBackdrop } from './components/drillBackdrop';
 import { PIXEL_SIZE } from '../logic/atmosphere';
 import { bodyScale } from '../logic/dogSize';
 import { COLORS, RARITY_COLORS } from '../config';
@@ -115,13 +116,15 @@ export class DigScene extends Phaser.Scene {
     this.pick = frisbeeLayout(w, h, this.ownedIds.length, BAR);
 
     // 地平線拉得很高：整片都是可以挖的地
-    new Scenery(
+    const flat = new Scenery(
       this,
       { x: 0, y: BAR, width: w, height: h - BAR },
       st.backgroundId,
       st.settings.quality,
       0.1,
     ).setDepth(-10);
+    // 3D 背景（T083）：練武場，畫好了換掉原本畫的
+    layDrillBackdrop(this, 'pit', flat);
     const back = drawHeader(this, '每日小遊戲・聞聞挖寶', () => this.scene.start(this.backTo));
 
     this.field = this.add.graphics().setDepth(5);

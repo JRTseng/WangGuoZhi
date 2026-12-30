@@ -199,7 +199,7 @@ export class Battle3D extends Lobby3D {
   }
 
   /** 地上零星的石頭（放在兩旁與遠處，不擋角色） */
-  private stones(): void {
+  protected stones(): void {
     const T = this.T;
     let k = 3301;
     const rnd = (): number => {
@@ -227,7 +227,7 @@ export class Battle3D extends Lobby3D {
   // ---- 營地 ----
 
   /** 木柵：一根一根削尖的木樁，中間留營門，營門是兩根大柱加一根橫樑掛木牌 */
-  private palisade(): void {
+  protected palisade(): void {
     const T = this.T;
     const look = this.look;
     const wood = this.wood(mixHex(look.trim, 0x6a4a2e, 0.55), false);

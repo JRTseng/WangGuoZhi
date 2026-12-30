@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { layDrillBackdrop, prewarmDrillBackdrop } from './components/drillBackdrop';
+import { drillLook, drillVeil } from '../logic/drillLook';
 import { COLORS, rarityHex } from '../config';
 import { DOGS, type DogData } from '../data/dogs';
 import { wt } from '../data/worldText';
@@ -124,7 +126,13 @@ export class TrainingScene extends Phaser.Scene {
     const { w, h, landscape } = viewOf(this);
     this.landscape = landscape;
     const st = tick();
-    this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
+    const floor = this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
+    // 3D 背景（T083）：練武場鋪在最底下，原本那層米色變薄蓋在上面，卡片與字才清楚
+    layDrillBackdrop(this, 'yard', null, () =>
+      floor.setFillStyle(COLORS.background, drillVeil(drillLook(st.backgroundId).night)),
+    );
+    // 小遊戲用的那一張（從高處看）先蓋起來
+    prewarmDrillBackdrop(this, 'pit');
     const back = drawHeader(this, '訓練場', () => this.scene.start('LobbyScene'));
 
     // 右上角：進板凳寄宿（T021）
