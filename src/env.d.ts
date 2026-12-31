@@ -10,6 +10,8 @@ interface WgzDebugState {
   version: string;
   /** 訓練場的 3D 背景（T083）：訓練場、板凳寄宿、三個小遊戲共用 */
   drill3d?: 'off' | 'loading' | 'ready' | 'failed';
+  /** 劇情的 3D 背景（T084）：回顧清單與播放共用 */
+  story3d?: 'off' | 'loading' | 'ready' | 'failed';
   orientation?: 'portrait' | 'landscape';
   /** 目前遊戲尺寸，測試用來把遊戲座標換成頁面座標 */
   size?: { width: number; height: number };
