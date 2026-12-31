@@ -12,6 +12,8 @@ import { getState, setState } from '../state/store';
 import { DogSprite } from './components/DogSprite';
 import { makeTapArea } from './components/hitArea';
 import { Scenery } from './components/Scenery';
+import { layStoryBackdrop, prewarmStoryBackdrop } from './components/storyBackdrop';
+import { STORY_LIST_VEIL, storyListTheme } from '../logic/storyLook';
 import { addText, drawHeader, patchDebug, resetDebug, viewOf } from './ui';
 
 const BAR = 56;
@@ -64,9 +66,20 @@ export class StoryScene extends Phaser.Scene {
 
   private renderList(): void {
     const { w, h, landscape } = viewOf(this);
-    this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
+    const bg = this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
     const back = drawHeader(this, '劇情回顧', () => this.scene.start('LobbyScene'));
     const st = getState();
+    // 3D 背景（T084）：清單後面是玩家看到最後面那一段的營火旁，上面蓋一層米色
+    const listTheme = storyListTheme(
+      STORIES.map((s) => s.art),
+      STORIES.map((s) => st.seenStories.includes(s.id)),
+    );
+    layStoryBackdrop(this, listTheme, null, () =>
+      bg.setFillStyle(COLORS.background, STORY_LIST_VEIL),
+    );
+    // 還沒看的那一段先蓋起來，點進去通常已經好了
+    const fresh = STORIES.find((s) => isStoryUnlocked(st, s) && !st.seenStories.includes(s.id));
+    if (fresh && fresh.art !== listTheme) prewarmStoryBackdrop(this, fresh.art);
     const area: Rect = landscape
       ? { x: 60, y: BAR + 14, width: w - 120, height: h - BAR - 26 }
       : { x: 16, y: BAR + 20, width: w - 32, height: h - BAR - 40 };
@@ -160,13 +173,15 @@ export class StoryScene extends Phaser.Scene {
   private renderPlay(): void {
     const story = this.story!;
     const { w, h, landscape } = viewOf(this);
-    new Scenery(
+    const flat = new Scenery(
       this,
       { x: 0, y: 0, width: w, height: h },
       story.art,
       getState().settings.quality,
       landscape ? 0.55 : 0.5,
-    );
+    ).setDepth(-10);
+    // 3D 背景（T084）：這一章的營火旁；畫好之前先用原本的情境圖
+    layStoryBackdrop(this, story.art, flat);
 
     // 標題列（半透明）與跳過
     this.add.rectangle(0, 0, w, BAR, 0x000000, 0.45).setOrigin(0, 0);
