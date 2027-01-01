@@ -12,6 +12,8 @@ interface WgzDebugState {
   drill3d?: 'off' | 'loading' | 'ready' | 'failed';
   /** 劇情的 3D 背景（T084）：回顧清單與播放共用 */
   story3d?: 'off' | 'loading' | 'ready' | 'failed';
+  /** 選隊伍的 3D 背景（T085）：組隊編排與出征選隊伍共用 */
+  team3d?: 'off' | 'loading' | 'ready' | 'failed';
   orientation?: 'portrait' | 'landscape';
   /** 目前遊戲尺寸，測試用來把遊戲座標換成頁面座標 */
   size?: { width: number; height: number };
@@ -947,6 +949,8 @@ interface WgzDebugState {
     boardRows: WgzRect[];
     /** 九宮格下面的提示訊息（例如隊伍滿了），沒有為空字串 */
     notice: string;
+    /** 九宮格是不是半透明的（T085：後面鋪了 3D 點兵場） */
+    glass: boolean;
     /** 正拖在手上的狗，沒有為 null */
     lifting: string | null;
     /** 卡片格可見範圍 */

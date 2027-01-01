@@ -28,6 +28,7 @@ import {
   type LaneIndex,
 } from '../../logic/formation';
 import type { Rect } from '../../logic/layout';
+import { TEAM_GLASS } from '../../logic/teamLook';
 import { dogStats } from '../../logic/leveling';
 import {
   clampScroll,
@@ -139,10 +140,19 @@ export class DogPicker {
   } | null = null;
   /** 九宮格下面那行提示暫時換成的訊息（例如隊伍滿了） */
   private notice = '';
+  /** 九宮格是不是半透明的（T085：後面鋪了 3D 點兵場，看得到每一格後面的草蓆） */
+  private glass = false;
 
   /** 這次按下到放開之間有沒有拖曳捲動（有的話放開時不算點擊） */
   get wasDragged(): boolean {
     return this.dragged;
+  }
+
+  /** 九宮格換成半透明的／換回來（T085） */
+  setGlass(on: boolean): void {
+    if (this.glass === on) return;
+    this.glass = on;
+    if (this.layout) this.render();
   }
 
   constructor(
@@ -340,6 +350,7 @@ export class DogPicker {
       board: this.boardCells(),
       boardRows: l.boardRows,
       notice: this.notice,
+      glass: this.glass,
       lifting: this.lift?.id ?? null,
       grid: l.grid,
       cells: this.cells,
@@ -458,7 +469,7 @@ export class DogPicker {
     this.layer.add(g);
     for (const row of ROWS) {
       const r = l.boardRows[row];
-      g.fillStyle(0xefe3cf, 1);
+      g.fillStyle(0xefe3cf, this.glass ? TEAM_GLASS.row : 1);
       g.lineStyle(2, COLORS.cardBorder, 1);
       g.fillRoundedRect(r.x, r.y, r.width, r.height, 10);
       g.strokeRoundedRect(r.x, r.y, r.width, r.height, 10);
@@ -477,7 +488,11 @@ export class DogPicker {
     for (const c of this.boardCells()) {
       const d = c.id ? findDog(c.id) : undefined;
       const lifted = !!d && this.lift?.id === d.id;
-      g.fillStyle(d && !lifted ? COLORS.cardSelected : 0xf7efe0, 1);
+      const filled = !!d && !lifted;
+      g.fillStyle(
+        filled ? COLORS.cardSelected : 0xf7efe0,
+        filled || !this.glass ? 1 : TEAM_GLASS.cell,
+      );
       g.lineStyle(
         d && !lifted ? 3 : 2,
         d && !lifted ? COLORS.button : COLORS.cardBorder,
