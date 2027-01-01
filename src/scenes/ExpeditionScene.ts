@@ -1,4 +1,6 @@
 import { prewarmBattleBackdrop } from './components/battleBackdrop';
+import { layTeamBackdrop, thinFloor } from './components/teamBackdrop';
+import { teamLook, teamVeil } from '../logic/teamLook';
 import { bondView, whisperView } from '../logic/bond';
 import Phaser from 'phaser';
 import { COLORS, FONT_FAMILY } from '../config';
@@ -118,8 +120,22 @@ export class ExpeditionScene extends Phaser.Scene {
     startFieldWeather(theme);
     const { w, h, landscape } = viewOf(this);
     // 戰鬥的 3D 背景（T080）趁選隊伍的時候先蓋，進戰鬥就不用等
-    prewarmBattleBackdrop(this, theme, w, h);
-    this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
+    const battleReady = prewarmBattleBackdrop(this, theme, w, h);
+    const floor = this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
+    // 選隊伍自己的 3D 背景（T085）：點兵場，等戰鬥的背景蓋好才蓋；直式的九宮格排法不一樣，不鋪
+    if (landscape) {
+      const bg = getState().backgroundId;
+      layTeamBackdrop(
+        this,
+        bg,
+        'go',
+        (fade) =>
+          thinFloor(this, floor, teamVeil(teamLook(bg).night), fade, () =>
+            this.picker.setGlass(true),
+          ),
+        battleReady,
+      );
+    }
     const brief = `${costText()}・建議戰力 ${stage.recommendedPower}・可上陣 ${this.max} 隻`;
     // 橫式標題列右邊還要放體力與次數，只留關卡名與上陣數（建議戰力在左欄）
     const short = `${stage.name}・可上陣 ${this.max} 隻`;

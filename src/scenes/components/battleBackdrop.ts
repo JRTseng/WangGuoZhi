@@ -97,15 +97,18 @@ export function buildBattleBackdrop(
   return job;
 }
 
-/** 選隊伍時先蓋起來；失敗就算了，進戰鬥會用原本畫的背景 */
+/** 選隊伍時先蓋起來；失敗就算了，進戰鬥會用原本畫的背景。回傳的 Promise 蓋完（或不用蓋）就好了 */
 export function prewarmBattleBackdrop(
   scene: Phaser.Scene,
   theme: ThemeId,
   w: number,
   h: number,
-): void {
-  if (!battleBackdropWanted()) return;
-  buildBattleBackdrop(scene, theme, w, h).catch((err: unknown) => {
-    console.warn('[battle3d]', err);
-  });
+): Promise<void> {
+  if (!battleBackdropWanted()) return Promise.resolve();
+  return buildBattleBackdrop(scene, theme, w, h).then(
+    () => undefined,
+    (err: unknown) => {
+      console.warn('[battle3d]', err);
+    },
+  );
 }

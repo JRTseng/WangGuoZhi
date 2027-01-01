@@ -36,7 +36,7 @@ function cameraOf(view: DrillView): Stage3DCamera {
 
 export class Drill3D extends Battle3D {
   protected override readonly cam: Stage3DCamera = cameraOf('yard');
-  private seed = 6113;
+  protected seed = 6113;
 
   static async make(
     w: number,
@@ -53,7 +53,7 @@ export class Drill3D extends Battle3D {
     return Stage3D.boot(stage, o);
   }
 
-  private rnd(): number {
+  protected rnd(): number {
     this.seed = (this.seed * 16807) % 2147483647;
     return (this.seed - 1) / 2147483646;
   }
@@ -113,7 +113,7 @@ export class Drill3D extends Battle3D {
   // ---- 沙地 ----
 
   /** 中間踩平的沙地：前窄後寬的梯形、圓角，邊上再鋪一圈半透明的，邊緣才不會太硬 */
-  private sand(): void {
+  protected sand(): void {
     const T = this.T;
     const f = DRILL_FIELD;
     const layer = (grow: number, y: number, opacity: number, color: number): void => {
@@ -180,7 +180,7 @@ export class Drill3D extends Battle3D {
   }
 
   /** 沙地外面草地上零星的石頭 */
-  private pebbles(): void {
+  protected pebbles(): void {
     const T = this.T;
     const spots: { p: V3; s: V3; ry: number }[] = [];
     for (let i = 0; i < 600 && spots.length < 34; i++) {
@@ -236,7 +236,7 @@ export class Drill3D extends Battle3D {
   }
 
   /** 戰場那套零件自己有固定的角度；要轉別的角度就蓋好再轉 */
-  private turned(turn: number | undefined, make: () => void): void {
+  protected turned(turn: number | undefined, make: () => void): void {
     const before = this.scene.children.length;
     make();
     if (turn === undefined) return;

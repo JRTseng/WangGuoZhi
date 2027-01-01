@@ -6,11 +6,13 @@ import { playerFaction } from '../logic/faction';
 import { TEAM_SIZE } from '../logic/expedition';
 import { dogStats } from '../logic/leveling';
 import { autoFillTeam, placeDog, setLobbyDog, teamPower, toggleTeamMember } from '../logic/team';
+import { teamLook, teamVeil } from '../logic/teamLook';
 import { presetSizes, switchTeam } from '../logic/teams';
 import { getState, setState } from '../state/store';
 import { DogInfoPanel } from './components/DogInfoPanel';
 import { headLook } from './components/headLook';
 import { DogPicker } from './components/DogPicker';
+import { layTeamBackdrop, thinFloor } from './components/teamBackdrop';
 import { drawHeader, patchDebug, resetDebug, viewOf } from './ui';
 
 const BAR = 56;
@@ -37,7 +39,7 @@ export class TeamScene extends Phaser.Scene {
     this.panelDogId = null;
     resetDebug(this);
     const { w, h, landscape } = viewOf(this);
-    this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
+    const floor = this.add.rectangle(0, 0, w, h, COLORS.background).setOrigin(0, 0);
     const back = drawHeader(this, '組隊編排', () => this.scene.start('LobbyScene'));
     patchDebug({ backButton: back });
     this.picker = new DogPicker(this, {
@@ -78,6 +80,15 @@ export class TeamScene extends Phaser.Scene {
       onUpdate: () => this.publish(),
     });
     this.picker.render();
+    // 3D 背景（T085）：點兵場鋪在最底下，原本那層米色變薄、九宮格變半透明，看得到每一格後面的草蓆
+    // 直式的九宮格排法不一樣，不鋪
+    if (!landscape) return;
+    const theme = getState().backgroundId;
+    layTeamBackdrop(this, theme, 'team', (fade) =>
+      thinFloor(this, floor, teamVeil(teamLook(theme).night), fade, () =>
+        this.picker.setGlass(true),
+      ),
+    );
   }
 
   private publish(): void {
